@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const PKG = dirname(dirname(fileURLToPath(import.meta.url)))
-const ENSURE = join(PKG, 'ai-ensure.ps1')
+const ENSURE = join(PKG, 'Project', 'ai-ensure.ps1')
 const winOnly = { skip: process.platform !== 'win32' }
 
 // 用非临时目录（ai-ensure 会拒绝 %TEMP%）；放在用户主目录下的隐藏临时目录

@@ -7,8 +7,8 @@ import {
   emptyPlan, readPlan, writePlan, setBlock, doneChecklistItem,
   activeRiskTitles, renderPlanMarkdown, renderTasksMarkdown,
   renderTasksHtml, writeAllRenders,
-} from '../lib/plan.js'
-import { scanProjects, renderDashboard, writeDashboard } from '../lib/dashboard.js'
+} from '../Runtime/lib/plan.js'
+import { scanProjects, renderDashboard, writeDashboard } from '../Runtime/lib/dashboard.js'
 
 const temp = (prefix) => mkdtempSync(join(tmpdir(), `dsh-plan-${prefix}-`))
 

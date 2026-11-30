@@ -38,7 +38,8 @@ export const inject = ['tools']
 /** Scaffolding runs packaged PowerShell 5.1 scripts, which are Windows-only. */
 const SCAFFOLD_SUPPORTED = process.platform === 'win32'
 
-const PKG_ROOT = dirname(fileURLToPath(import.meta.url))
+// 源码在 Runtime/ 下，包根（package.json、Project/、locale/ 所在处）是它的上一级。
+const PKG_ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
 const PKG_VERSION = (() => {
   try { return JSON.parse(readFileSync(join(PKG_ROOT, 'package.json'), 'utf8')).version || 'unknown' } catch { return 'unknown' }
 })()
@@ -239,7 +240,7 @@ function appendRecord(root, input) {
 }
 
 function spawnEnsure(root, config, extraArgs = []) {
-  const script = config.initScript || join(PKG_ROOT, 'ai-ensure.ps1')
+  const script = config.initScript || join(PKG_ROOT, 'Project', 'ai-ensure.ps1')
   const args = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, '-Root', root, ...extraArgs]
   if (!existsSync(script)) return { started: false, reason: `找不到同步脚本: ${script}` }
   if (!SCAFFOLD_SUPPORTED) {

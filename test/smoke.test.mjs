@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, readFileSync, existsSync, mkdirSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { __internals } from '../index.js'
+import { __internals } from '../Runtime/index.js'
 
 const { appendRecord, recordErrors, readLines, nowIso, newId, syncArtifacts } = __internals
 

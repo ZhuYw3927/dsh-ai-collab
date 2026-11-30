@@ -6,9 +6,9 @@
   ],
   "description": "DeepSeek Harness bundle: AI collaboration layer (status/log/check/plan tools, disciplines, handoff, workspace scaffold, auto-rendered HTML views) built around AGENTS.md and .ai/",
   "type": "module",
-  "main": "./index.js",
+  "main": "./Runtime/index.js",
   "exports": {
-    ".": "./index.js",
+    ".": "./Runtime/index.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",
     "./package.json": "./package.json"
@@ -35,27 +35,17 @@
     "logging"
   ],
   "files": [
-    "index.js",
-    "lib",
-    "cordis.patch.yml",
-    "README.md",
-    "CHANGELOG.md",
-    "LICENSE",
-    "PUBLISH.md",
-    "AGENTS.template.md",
-    "AGENTS.global.template.md",
-    "placeholders.sample.json",
-    "install.ps1",
-    "ai-ensure.ps1",
-    "ai-init.ps1",
-    "template/",
+    "Runtime",
+    "Project",
+    "Docs",
     "locale",
     "icon.svg",
-    "docs"
+    "README.md",
+    "LICENSE"
   ],
   "dsh": {
     "bundle": {
-      "patch": "./cordis.patch.yml"
+      "patch": "./Runtime/cordis.patch.yml"
     }
   },
   "engines": {
@@ -63,7 +53,7 @@
     "dsh": ">=0.2.1"
   },
   "scripts": {
-    "check": "node --check index.js && node --check lib/config.js && node --check lib/tasks.js && node --check lib/atomic.js && node --check lib/lock.js && node --check lib/disciplines.js && node --check lib/handoff.js && node --check lib/plan.js && node --check lib/dashboard.js && node --check lib/todos.js",
+    "check": "node --check Runtime/index.js && node --check Runtime/lib/config.js && node --check Runtime/lib/tasks.js && node --check Runtime/lib/atomic.js && node --check Runtime/lib/lock.js && node --check Runtime/lib/disciplines.js && node --check Runtime/lib/handoff.js && node --check Runtime/lib/plan.js && node --check Runtime/lib/dashboard.js && node --check Runtime/lib/todos.js",
     "test": "node --test test/smoke.test.mjs test/lib.test.mjs test/preservation.test.mjs test/discipline.test.mjs test/plan.test.mjs test/todo.test.mjs"
   }
 }

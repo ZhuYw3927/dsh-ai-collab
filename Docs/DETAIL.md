@@ -55,7 +55,7 @@ files that any tool can read: `AGENTS.md` for facts, `.ai/log.jsonl` for history
 | Change | Effect |
 |---|---|
 | Store page | The detail page renders `README.md` (screenshot + notes); `meta.detail` removed from `locale/en.json` / `locale/zh.json` |
-| Screenshot assets | `docs/preview.png` (1600x1000) and `docs/preview.svg` (640x300, self-contained) ship with the package |
+| Screenshot assets | `Docs/preview.png` (1600x1000) and `Docs/preview.svg` (640x300, self-contained) ship with the package |
 | Typography | The visual introduction uses one sans-serif stack for copy and headings; code and counters stay monospace |
 | Public docs | No machine paths: examples use `<workspace-parent>` and `$env:DSH_HOME` |
 ## What's new in 0.7.0
@@ -76,7 +76,7 @@ files that any tool can read: `AGENTS.md` for facts, `.ai/log.jsonl` for history
 | Cross-project `dashboard.html` | Scans sibling projects, highlights rows with active blockers in red, adds a sparkline bar from the last 7 record counts |
 | Risk → blocker auto-merge | Every `ai_log` merges active plan risks into `status.json` → `blockers`, so they surface in `ai_status` |
 | `.tasks-enabled` auto-created | `refreshTasks` creates the marker on first write; no manual step needed |
-| `AGENTS.template.md` §6 updated | Lists `plan.json`/`PLAN.md`, `.ai/docs`/`.ai/scripts`/`.ai/dist`, `dashboard.html` and `TASKS.html` |
+| `Project/AGENTS.template.md` §6 updated | Lists `plan.json`/`PLAN.md`, `.ai/docs`/`.ai/scripts`/`.ai/dist`, `dashboard.html` and `TASKS.html` |
 | Tests: 39 | 14 new (plan I/O, checklist toggling, risk merging, Markdown & HTML rendering, project scanning, dashboard generation) |
 
 ## Install
@@ -91,7 +91,7 @@ files that any tool can read: `AGENTS.md` for facts, `.ai/log.jsonl` for history
 |---|---|---|
 | `autoInit` | `false` | Adopt/refresh the session working directory on session creation |
 | `maxTail` | `10` | Number of recent records returned by `ai_status` |
-| `initScript` | packaged `ai-ensure.ps1` | Override the adoption script (debugging) |
+| `initScript` | packaged `Project/ai-ensure.ps1` | Override the adoption script (debugging) |
 
 Values are normalised and invalid values are reported as warnings in
 `$DSH_HOME/logs/ai-collab-config.log`; they are never silently used as-is.
@@ -138,7 +138,7 @@ A record is one JSON object per line:
 - Task rendering runs inside the plugin; it never executes a workspace-provided script.
 - Writes are atomic (temp + `fsync` + rename) and record/status updates take `.ai/.log.lock`;
   PowerShell `llm.ps1` uses the same lock protocol. This is cooperative, not an OS guarantee.
-- `install.ps1` backs up `AGENTS.md` to `.ai/backups/` (last 10) before changing it.
+- `Project/install.ps1` backs up `AGENTS.md` to `.ai/backups/` (last 10) before changing it.
 
 ## Compatibility
 
@@ -153,10 +153,10 @@ A record is one JSON object per line:
 - The scaffolding scripts are Windows-only; other platforms get the read-only tools.
 - The bundle declares no display icon fallback for hosts older than the locale/meta support.
 - A legacy `AGENTS.md` without zone markers is frozen by design; migrate explicitly with
-  `install.ps1 -ForceAgents` (moves old content into the user zone) or `-ResetAgents`.
+  `Project/install.ps1 -ForceAgents` (moves old content into the user zone) or `-ResetAgents`.
 - Global discipline toggles require a prior `ai_discipline global-migrate`; they rewrite
   `$DSH_HOME/AGENTS.md`, and a global module cannot be disabled for a single project.
-- §8 of a project `AGENTS.md` refreshes on the next `ai-ensure` / `install.ps1` render.
+- §8 of a project `AGENTS.md` refreshes on the next `ai-ensure` / `Project/install.ps1` render.
 
 ## License
 

@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   addTodo, readTodos, removeTodo, setTodoStatus, todoCounts, todosPath, updateTodo,
-} from '../lib/todos.js'
-import { deriveTodos, emptyPlan, renderTasksHtml, renderTasksMarkdown, visibleRecords } from '../lib/plan.js'
+} from '../Runtime/lib/todos.js'
+import { deriveTodos, emptyPlan, renderTasksHtml, renderTasksMarkdown, visibleRecords } from '../Runtime/lib/plan.js'
 
 const temp = (prefix) => {
   const dir = mkdtempSync(join(tmpdir(), `dsh-todo-${prefix}-`))
@@ -122,7 +122,7 @@ test('renderTasksMarkdown hides superseded and renders todos', () => {
 })
 
 test('writeAllRenders picks up .ai/todos.json', async () => {
-  const { writeAllRenders } = await import('../lib/plan.js')
+  const { writeAllRenders } = await import('../Runtime/lib/plan.js')
   const dir = temp('render-todos')
   writeFileSync(join(dir, '.ai', 'log.jsonl'), '', 'utf8')
   addTodo(dir, { title: '来自 todos.json 的待办' }, 'now')

@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Refactor: repository root archived. The plugin moved into `Runtime/` (`index.js`, `lib/`,
+  `cordis.patch.yml`), the workspace scaffold into `Project/` (`install.ps1`, `ai-ensure.ps1`,
+  `ai-init.ps1`, `AGENTS*.template.md`, `placeholders.sample.json`, `template/`), and the
+  documents into `Docs/` (`CHANGELOG.md`, `PUBLISH.md`, the previous `docs/` tree).
+  `package.json` (`main`, `exports`, `dsh.bundle.patch`, `files`, `scripts`) follows the new
+  layout, `PKG_ROOT` now resolves the package root from `Runtime/`, and the packaged
+  `ai-ensure.ps1` is looked up as `Project/ai-ensure.ps1`. `locale/` and `icon.svg` stay at the
+  root because they are resolved through `package.json#exports`.
+- Docs: README gained a "Repository layout" section; Pages source must be switched to `Docs/`.
+
 ## 0.8.0 (2026-11-30)
 
 - Feature: task list. New `.ai/todos.json` (schema `todos/v1`, ids `t1…`) maintained by the

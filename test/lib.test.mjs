@@ -5,8 +5,8 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { normalizeConfig } from '../lib/config.js'
-import { parseRecords, renderTasks, writeTasks } from '../lib/tasks.js'
+import { normalizeConfig } from '../Runtime/lib/config.js'
+import { parseRecords, renderTasks, writeTasks } from '../Runtime/lib/tasks.js'
 
 test('normalizeConfig: defaults', () => {
   const c = normalizeConfig(undefined)

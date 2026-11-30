@@ -3,13 +3,13 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { writeFileAtomic } from '../lib/atomic.js'
-import { withLock } from '../lib/lock.js'
+import { writeFileAtomic } from '../Runtime/lib/atomic.js'
+import { withLock } from '../Runtime/lib/lock.js'
 import {
   normaliseRegistry, migrateGlobal, loadGlobal, renderGlobalFile, setGlobalEnabled,
   renderProjectSection, auditProject, loadProject,
-} from '../lib/disciplines.js'
-import { writeSessionBoot, buildHandoff } from '../lib/handoff.js'
+} from '../Runtime/lib/disciplines.js'
+import { writeSessionBoot, buildHandoff } from '../Runtime/lib/handoff.js'
 
 const temp = (prefix) => mkdtempSync(join(tmpdir(), `dsh-ai-${prefix}-`))
 
