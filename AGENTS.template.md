@@ -1,4 +1,4 @@
-<!-- dsh-ai-collab:generated:start -->
+﻿<!-- dsh-ai-collab:generated:start -->
 # AGENTS.md — {{PROJECT_NAME}} 协作入口（项目根）
 
 > 所有 AI 工具与协作者的**唯一入口**：先读本文件，再按 §2 的固定动作开工 / 收工。
@@ -85,6 +85,7 @@
 | 跨项目看板 / 仪表盘 | `..\.ai\board.md`、`..\.ai\dashboard.html` |
 | 工程内修改历史（对外） | 各工程 `readme.txt` |
 | 任务记录清单（所有项目） | 根 `TASKS.html`（可视化，自动生成）、`.ai\TASKS.md`（markdown 归档，自动生成） |
+| 待办清单 | `.ai\todos.json`（数据，工具 `ai_todo` / `.ai\llm.cmd todo` 维护） |
 
 ## 7. 多工具入口（严格单文件）
 

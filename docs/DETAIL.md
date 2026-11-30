@@ -20,7 +20,7 @@ files that any tool can read: `AGENTS.md` for facts, `.ai/log.jsonl` for history
 
 | Capability | Detail |
 |---|---|
-| Eight tools | `ai_status`, `ai_log`, `ai_check`, `ai_board`, `ai_init`, `ai_discipline`, `ai_handoff`, `ai_plan` |
+| Nine tools | `ai_status`, `ai_log`, `ai_check`, `ai_board`, `ai_init`, `ai_discipline`, `ai_handoff`, `ai_plan`, `ai_todo` |
 | Auto-adoption | On `session/created` (`autoInit: true`) run `ai-ensure` in non-temp directories: scaffold when missing, upgrade when the template changed, refresh the board when stale |
 | Zoned `AGENTS.md` | A `generated` zone (routing, permissions, commands, §8 discipline list) replaced on upgrade, and a `user` zone (project facts, sampling data, analysis methods, decisions) preserved byte-for-byte |
 | Disciplines | Global modules in `$DSH_HOME/disciplines/` (migrate/toggle via `ai_discipline`) and project rules in `.ai/disciplines/`; enabled project rules are inlined into §8, disabled ones only listed |
@@ -30,6 +30,15 @@ files that any tool can read: `AGENTS.md` for facts, `.ai/log.jsonl` for history
 | Cross-project board | When a sibling `.ai/board.md` exists, the board is refreshed after a record is written; `dashboard.html` scans all projects into the same dark layout (counting blockers in red, per-project trend, overview table linking to each `TASKS.html`) |
 | Plan & risk tracking | `.ai/plan.json` stores goals, checklists and risks; active risks merge into `status.json` → `blockers` on every `ai_log`; managed via `ai_plan` (show / set / done) |
 | Concurrency | `lib/lock.js` cross-process lock + `lib/atomic.js` temp/fsync/rename; `status.json` has a `rev`; PowerShell `llm.ps1` mirrors both |
+
+## What's new in 0.8.0
+
+| Change | Detail |
+|---|---|
+| Task list | `.ai/todos.json` + `ai_todo` / `.ai/llm.cmd todo` for manual items; the rendered list also derives open plan checklist items, `status: todo` log records and `status.json` next steps, and shows each row's source |
+| Log limits | `summary` ≤ 600 chars (was 200), one record ≤ 2000 chars (was 1500); enforced by tool, `llm.ps1` and the schema |
+| Stale states | append a record with `updates:"<old id>"`; task views show only the newest state, the log keeps every line |
+| Detail page | README reordered as the product page (capabilities → screenshots → install → tools → release notes) |
 
 ## What's new in 0.7.2
 
@@ -98,8 +107,10 @@ Values are normalised and invalid values are reported as warnings in
    ├─ llm.ps1 / llm.cmd   status / tail / add / check / board / doctor / tasks
    ├─ log.jsonl           append-only, UTF-8 without BOM, LF
    ├─ status.json         current-state snapshot (overwritten, `rev` increments)
+   ├─ todos.json          task list (`todo` / `doing` / `done`)
    ├─ plan.json           structured plan: goals, checklists, risks
-   ├─ PLAN.md             rendered plan`n   ├─ TASKS.md            three-section markdown archive (plan → checklist → risks → log)
+   ├─ PLAN.md             rendered plan
+   ├─ TASKS.md            three-section markdown archive (todo → plan/checklist/risks → log)
    ├─ SESSION_BOOT.md     cross-session handoff packet
    ├─ disciplines/        project discipline registry + rules/
    ├─ LOG_FORMAT.md / SECURITY.md / schema/log.schema.json

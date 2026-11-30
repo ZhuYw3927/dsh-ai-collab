@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.8.0 (2026-11-30)
+
+- Feature: task list. New `.ai/todos.json` (schema `todos/v1`, ids `t1…`) maintained by the
+  `ai_todo` plugin tool (`list` / `add` / `done` / `update` / `remove`) and by
+  `.ai/llm.cmd todo`; statuses are `todo` / `doing` / `done`. `TASKS.md` and `TASKS.html`
+  render it as a table above the work log, so the task list is no longer inferred from history.
+- Feature: derived to-dos. The rendered list merges four sources — manual items in
+  `.ai/todos.json`, open plan checklist items, log records with `status: todo`, and
+  `status.json` next steps — each row shows its source. Completing the work in the log (a later
+  record with `updates`) or ticking the checklist item removes it from the list automatically;
+  nothing is written back to the log or the plan.
+- Change: log limits relaxed — `summary` 200 → **600 characters** and one record 1500 →
+  **2000 characters** (`index.js`, `template/.ai/llm.ps1`, `schema/log.schema.json`,
+  `LOG_FORMAT.md` updated together; `ai_check` reports the new caps).
+- Feature: stale-state collapse. A record may carry `updates:"<old id>"`; `TASKS.md` /
+  `TASKS.html` keep only the newest record of each chain and print how many were folded.
+  The log itself stays append-only — no line is rewritten.
+- Docs: README reordered as a product page for the DSH detail view (capabilities → screenshots
+  → install → tools → release notes), with real captures of `TASKS.html` and `dashboard.html`
+  under `docs/shots/`; `docs/DETAIL.md` and the visual introduction page updated to 0.8.0.
+- Tests: **54** (task-list API, derived sources, `updates` chain collapsing, renderer integration).
+
 ## 0.7.2 (2026-11-27)
 
 - Renderer: `TASKS.html` is rebuilt on the dark, single-page design used by the visual

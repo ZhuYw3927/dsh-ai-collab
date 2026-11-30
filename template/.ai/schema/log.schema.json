@@ -45,8 +45,8 @@
     "summary": {
       "type": "string",
       "minLength": 4,
-      "maxLength": 200,
-      "description": "一句话结论：做了什么 + 结果。中文，单行，建议 ≤120 字"
+      "maxLength": 600,
+      "description": "一句话结论：做了什么 + 结果。中文，单行，建议 ≤200 字；超过 200 字请把细节写进 .ai/changelog/ 并用 refs 指过去"
     },
     "files_modified": {
       "type": "array",
@@ -118,6 +118,11 @@
     "corrects": {
       "type": "string",
       "description": "被更正记录的 id；只追加，不改旧行"
+    },
+    "updates": {
+      "type": "string",
+      "minLength": 8,
+      "description": "被本记录取代的旧记录 id：旧状态仍留在日志里，但任务清单只显示最新一条"
     },
     "agent": {
       "type": "string",

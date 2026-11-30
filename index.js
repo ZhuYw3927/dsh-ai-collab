@@ -25,6 +25,7 @@ import {
 } from './lib/disciplines.js'
 import { buildHandoff, inheritPrompt, writeSessionBoot } from './lib/handoff.js'
 import { activeRiskTitles, doneChecklistItem, PLAN_STATUSES, CHECKLIST_STATUSES, readPlan, setBlock, writePlan } from './lib/plan.js'
+import { addTodo, readTodos, removeTodo, setTodoStatus, TODO_STATUSES, todoCounts, updateTodo } from './lib/todos.js'
 import { writeDashboard } from './lib/dashboard.js'
 
 export const name = 'ai-collab'
@@ -132,6 +133,10 @@ const ACTIONS = [
   'task_start', 'task_done', 'fix', 'diagnosis', 'build', 'commit',
   'doc', 'review', 'rollback', 'correction', 'maintenance', 'handoff'
 ]
+/** 单条 summary 上限（字符）；细节放 .ai/changelog/，用 refs 指过去。 */
+const SUMMARY_MAX = 600
+/** 单条记录（含 JSON 包装）上限（字符），与 llm.ps1 的 2000 保持一致。 */
+const LINE_MAX = 2000
 
 // ---------------------------------------------------------------- helpers
 
@@ -171,9 +176,15 @@ function recordErrors(rec, lineNo) {
   if (typeof rec.ts !== 'string' || !/[+-]\d{2}:\d{2}$|Z$/.test(rec.ts)) push('ts 缺少时区或格式非法')
   if (typeof rec.tool !== 'string' || !rec.tool.trim()) push('缺少 tool')
   if (typeof rec.summary !== 'string' || !rec.summary.trim()) push('缺少 summary')
+  if (typeof rec.summary === 'string' && rec.summary.length > SUMMARY_MAX) {
+    push(`summary 超过 ${SUMMARY_MAX} 字符：细节请写进 .ai/changelog/ 或改放 refs`)
+  }
   if (!STATUSES.includes(rec.status)) push(`status 非法: ${rec.status}`)
   if (rec.action !== undefined && !ACTIONS.includes(rec.action)) push(`action 非法: ${rec.action}`)
   if ((rec.status === 'blocked' || rec.status === 'failed') && !rec.issue) push('blocked/failed 必须带 issue')
+  if (rec.updates !== undefined && (typeof rec.updates !== 'string' || !/^[A-Za-z0-9_-]{6,}$/.test(rec.updates))) {
+    push('updates 必须是被覆盖记录的 id')
+  }
   return out
 }
 
@@ -187,7 +198,7 @@ function appendRecord(root, input) {
     summary: input.summary || ''
   }
   if (input.action) rec.action = input.action
-  for (const key of ['files_modified', 'files_read', 'issue', 'next', 'verification', 'build', 'tests', 'commands', 'firmware_version', 'vcs_rev', 'refs', 'tags', 'corrects', 'agent']) {
+  for (const key of ['files_modified', 'files_read', 'issue', 'next', 'verification', 'build', 'tests', 'commands', 'firmware_version', 'vcs_rev', 'refs', 'tags', 'corrects', 'updates', 'agent']) {
     if (input[key] !== undefined && input[key] !== null) rec[key] = input[key]
   }
   const errors = recordErrors(rec, 0)
@@ -512,6 +523,7 @@ function registerTools(ctx, opts, defineTool, spec) {
         root: r,
         hasFramework: hasFramework(r),
         status: st,
+        todos: todoCounts(readTodos(r)),
         recent: lines.slice(-opts.maxTail).map((l) => { try { return JSON.parse(l) } catch { return { raw: l } } })
       }
     }
@@ -530,7 +542,8 @@ function registerTools(ctx, opts, defineTool, spec) {
       next: { type: 'string' },
       verification: { type: 'string' },
       files_modified: { type: 'array', items: { type: 'string' } },
-      tags: { type: 'array', items: { type: 'string' } }
+      tags: { type: 'array', items: { type: 'string' } },
+      updates: { type: 'string', description: '被本记录取代的旧记录 id；任务清单只显示最新状态' }
     },
     output,
     async execute(args, exec) {
@@ -557,6 +570,9 @@ function registerTools(ctx, opts, defineTool, spec) {
       readLines(logPath(r)).forEach((line, index) => {
         let rec
         try { rec = JSON.parse(line) } catch { errors.push(`第 ${index + 1} 行: 不是合法 JSON`); return }
+        if (line.length > LINE_MAX) {
+          errors.push(`第 ${index + 1} 行: 单条记录 ${line.length} 字符，超过 ${LINE_MAX}（细节请写进 .ai/changelog/ 并用 refs 指过去）`)
+        }
         for (const e of recordErrors(rec, index + 1)) errors.push(e)
         if (ids.has(rec.id)) errors.push(`第 ${index + 1} 行: id 重复`)
         ids.add(rec.id)
@@ -816,6 +832,65 @@ function registerTools(ctx, opts, defineTool, spec) {
         refreshSessionBoot(r)
         maybeRefreshBoard(r)
         return { root: r, ok: true, id, item, record: rec.id, plan: { ...plan, plan: undefined, checklist: undefined, risks: undefined } }
+      }
+
+      throw new Error(`未知 action: ${action}`)
+    }
+  }))
+
+  registered.push('ai_todo')
+  ctx.tools.register(defineTool({
+    name: 'ai_todo',
+    description: '管理待办清单：数据存 .ai\\todos.json，渲染进 TASKS.md / TASKS.html 的「待办事项」。list / add / done / update / remove。',
+    parameters: {
+      action: { type: 'string', required: true, enum: ['list', 'add', 'done', 'update', 'remove'], description: 'list 列出；add 新增（传 title）；done 标记完成（传 id）；update 改标题/负责人/截止/备注；remove 删除' },
+      id: { type: 'string', description: '待办 id（如 t3）' },
+      title: { type: 'string', description: 'add 时必填：待办标题' },
+      status: { type: 'string', enum: TODO_STATUSES, description: 'update 时可改状态（todo / doing / done）' },
+      owner: { type: 'string', description: '负责人' },
+      due: { type: 'string', description: '截止时间或日期' },
+      note: { type: 'string', description: '短提示（细节写日志或 changelog）' },
+      root: { type: 'string', description: '目标工作区，缺省为会话 cwd' },
+    },
+    output,
+    async execute(args, exec) {
+      const r = args?.root ? String(args.root) : await rootOf(exec)
+      if (!existsSync(aiDir(r))) throw new Error(`未接入 .ai 协作层: ${r}`)
+      const action = String(args?.action || 'list')
+      const now = nowIso()
+
+      if (action === 'list') {
+        const todos = readTodos(r)
+        return { root: r, path: join(aiDir(r), 'todos.json'), todos: todos.items, counts: todoCounts(todos) }
+      }
+
+      if (action === 'add') {
+        const item = addTodo(r, { title: args?.title, owner: args?.owner, due: args?.due, note: args?.note, status: args?.status }, now)
+        syncArtifacts(r, { force: true })
+        return { root: r, ok: true, item, counts: todoCounts(readTodos(r)) }
+      }
+
+      const id = String(args?.id || '').trim()
+      if (!id) throw new Error(`${action} 需要 id（先 ai_todo list 查看）`)
+
+      if (action === 'done') {
+        const item = setTodoStatus(r, id, 'done', now)
+        syncArtifacts(r, { force: true })
+        refreshSessionBoot(r)
+        return { root: r, ok: true, item, counts: todoCounts(readTodos(r)) }
+      }
+
+      if (action === 'update') {
+        let item = updateTodo(r, id, { title: args?.title, owner: args?.owner, due: args?.due, note: args?.note }, now)
+        if (args?.status) item = setTodoStatus(r, id, String(args.status), now)
+        syncArtifacts(r, { force: true })
+        return { root: r, ok: true, item, counts: todoCounts(readTodos(r)) }
+      }
+
+      if (action === 'remove') {
+        const item = removeTodo(r, id, now)
+        syncArtifacts(r, { force: true })
+        return { root: r, ok: true, item, counts: todoCounts(readTodos(r)) }
       }
 
       throw new Error(`未知 action: ${action}`)

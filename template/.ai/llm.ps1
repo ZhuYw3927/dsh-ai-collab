@@ -23,7 +23,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('help', 'status', 'tail', 'add', 'check', 'entries', 'archive', 'board', 'doctor', 'tasks')]
+    [ValidateSet('help', 'status', 'tail', 'add', 'check', 'entries', 'archive', 'board', 'doctor', 'tasks', 'todo')]
     [string]$Command = 'help',
 
     # 项目根；缺省为本脚本所在的 .ai 的上一级
@@ -50,6 +50,16 @@ param(
     [string[]]$Refs = @(),
     [string[]]$CmdLines = @(),
     [string]$FirmwareVersion = '',
+    [string]$Updates = '',
+
+    # todo（待办清单，.ai\todos.json）
+    [string]$Id = '',
+    [string]$Title = '',
+    [string]$TodoStatus = '',
+    [string]$Owner = '',
+    [string]$Due = '',
+    [string]$Note = '',
+    [switch]$Delete,
 
     # status 更新字段
     [string]$Phase = '',
@@ -287,7 +297,7 @@ function Test-Record($Record, [int]$LineNo) {
     if ([string]::IsNullOrWhiteSpace([string]$tool)) { Add-Err '缺少必填字段 tool' }
 
     if ([string]::IsNullOrWhiteSpace([string]$summary)) { Add-Err '缺少必填字段 summary' }
-    elseif (([string]$summary).Length -gt 200) { Add-Err ("summary 过长 ({0} 字符 > 200)" -f ([string]$summary).Length) }
+    elseif (([string]$summary).Length -gt 600) { Add-Err ("summary 过长 ({0} 字符 > 600)；细节写 .ai\changelog\ 并用 refs 指过去" -f ([string]$summary).Length) }
 
     if ([string]::IsNullOrWhiteSpace([string]$status)) { Add-Err '缺少必填字段 status' }
     elseif ($StatusEnum -notcontains [string]$status) { Add-Err "status 非法: $status（允许: $($StatusEnum -join '/')）" }
@@ -473,6 +483,7 @@ function Invoke-Add {
         if (-not [string]::IsNullOrWhiteSpace($Next)) { $record | Add-Member -NotePropertyName next -NotePropertyValue $Next }
         if (-not [string]::IsNullOrWhiteSpace($Verification)) { $record | Add-Member -NotePropertyName verification -NotePropertyValue $Verification }
         if (-not [string]::IsNullOrWhiteSpace($FirmwareVersion)) { $record | Add-Member -NotePropertyName firmware_version -NotePropertyValue $FirmwareVersion }
+        if (-not [string]::IsNullOrWhiteSpace($Updates)) { $record | Add-Member -NotePropertyName updates -NotePropertyValue $Updates.Trim() }
     }
 
     if ($null -eq $record) { throw '没有可写入的记录' }
@@ -492,7 +503,7 @@ function Invoke-Add {
     $arrayFields = @('files_modified', 'files_read', 'tests', 'commands', 'refs', 'tags')
     foreach ($field in @('files_modified', 'files_read', 'issue', 'next', 'verification',
             'build', 'tests', 'commands', 'firmware_version', 'vcs_rev', 'refs', 'tags',
-            'corrects', 'agent', 'migrated_from')) {
+            'corrects', 'updates', 'agent', 'migrated_from')) {
         $v = Get-Prop $record $field $null
         if ($arrayFields -contains $field -and $null -ne $v) { $v = @($v) }
         if ($null -ne $v -and -not ($v -is [string] -and [string]::IsNullOrWhiteSpace($v))) {
@@ -514,8 +525,8 @@ function Invoke-Add {
     }
 
     $line = ConvertTo-JsonText $ordered
-    if ($line.Length -gt 1500) {
-        throw ("单条记录 {0} 字符，超过 1500 上限；请精简 summary，细节放 changelog" -f $line.Length)
+    if ($line.Length -gt 2000) {
+        throw ("单条记录 {0} 字符，超过 2000 上限；请精简 summary，细节放 changelog" -f $line.Length)
     }
 
     $logPath = Get-LogPath $ProjectRoot
@@ -578,7 +589,7 @@ function Invoke-Check([string]$ProjectRoot) {
 
     foreach ($line in $lines) {
         $lineNo++
-        if ($line.Length -gt 1500) { [void]$errors.Add("第 $lineNo 行: 超过 1500 字符") }
+        if ($line.Length -gt 2000) { [void]$errors.Add("第 $lineNo 行: 超过 2000 字符") }
         $record = $null
         try { $record = $line | ConvertFrom-Json }
         catch { [void]$errors.Add("第 $lineNo 行: 不是合法 JSON"); continue }
@@ -967,6 +978,118 @@ function Invoke-Doctor([string]$ProjectRoot) {
     Write-Host '结构检查通过（根目录仅 AGENTS.md + .ai\ + 工程目录）。' -ForegroundColor Green
 }
 
+# ---------------------------------------------------------------- 待办清单（.ai\todos.json）
+
+function Get-TodosPath([string]$ProjectRoot) { return (Join-Path $ProjectRoot '.ai\todos.json') }
+
+function Read-Todos([string]$ProjectRoot) {
+    $path = Get-TodosPath $ProjectRoot
+    if (-not (Test-Path -LiteralPath $path)) { return [pscustomobject]@{ version = 1; updated_at = ''; items = @() } }
+    try {
+        $raw = (Read-TextFile $path) | ConvertFrom-Json
+        $items = @()
+        if ($null -ne $raw) { $items = @((Get-Prop $raw 'items' @())) }
+        return [pscustomobject]@{ version = 1; updated_at = [string](Get-Prop $raw 'updated_at' ''); items = @($items) }
+    }
+    catch { return [pscustomobject]@{ version = 1; updated_at = ''; items = @() } }
+}
+
+function Write-Todos([string]$ProjectRoot, [object[]]$Items) {
+    $path = Get-TodosPath $ProjectRoot
+    $obj = [ordered]@{ version = 1; updated_at = (Get-Now); items = @($Items) }
+    $json = ConvertTo-Json -InputObject $obj -Depth 6
+    $lockPath = Join-Path (Join-Path $ProjectRoot '.ai') '.todos.lock'
+    [void](Enter-ProjectLock $lockPath)
+    try { Write-TextAtomic $path ($json + "`n") }
+    finally { Exit-ProjectLock $lockPath }
+}
+
+function Get-NextTodoId([object[]]$Items) {
+    $max = 0
+    foreach ($it in @($Items)) {
+        $itemId = [string](Get-Prop $it 'id' '')
+        if ($itemId -match '^t([0-9]+)') { $n = [int]$matches[1]; if ($n -gt $max) { $max = $n } }
+    }
+    return ('t{0}' -f ($max + 1))
+}
+
+function Show-Todos([string]$ProjectRoot) {
+    $state = Read-Todos $ProjectRoot
+    $items = @($state.items)
+    if ($items.Count -eq 0) { Write-Info '暂无待办。用 .ai\llm.cmd todo -Title "要做的事" 添加。'; return }
+    Write-Host ('{0,-4} {1,-8} {2,-10} {3}' -f 'ID', '状态', '负责人', '待办')
+    foreach ($it in $items) {
+        $due = [string](Get-Prop $it 'due' '')
+        $extra = ''
+        if ($due -ne '') { $extra = ' (截止 ' + $due + ')' }
+        $stLabel = @{ todo = '待办'; doing = '进行中'; done = '已完成' }[[string](Get-Prop $it 'status' 'todo')]
+        if (-not $stLabel) { $stLabel = [string](Get-Prop $it 'status' 'todo') }
+        Write-Host ('{0,-4} {1,-8} {2,-10} {3}{4}' -f [string](Get-Prop $it 'id' ''), $stLabel, [string](Get-Prop $it 'owner' ''), [string](Get-Prop $it 'title' ''), $extra)
+    }
+}
+
+function Invoke-Todo([string]$ProjectRoot) {
+    $state = Read-Todos $ProjectRoot
+    $items = New-Object System.Collections.ArrayList
+    foreach ($it in @($state.items)) { [void]$items.Add($it) }
+    $todoId = $Id.Trim()
+    $targetStatus = $TodoStatus.Trim().ToLower()
+    if ($targetStatus -ne '' -and @('todo', 'doing', 'done') -notcontains $targetStatus) { throw '-TodoStatus 只能是 todo / doing / done' }
+
+    # 列表
+    if ($todoId -eq '' -and [string]::IsNullOrWhiteSpace($Title)) { Show-Todos $ProjectRoot; return }
+
+    # 新增
+    if ($todoId -eq '') {
+        $item = [pscustomobject][ordered]@{
+            id         = (Get-NextTodoId @($items))
+            title      = $Title.Trim()
+            status     = $(if ($targetStatus -ne '') { $targetStatus } else { 'todo' })
+            owner      = $Owner.Trim()
+            due        = $Due.Trim()
+            note       = $Note.Trim()
+            updated_at = (Get-Now)
+        }
+        [void]$items.Add($item)
+        Write-Todos $ProjectRoot @($items)
+        if (-not $Quiet) { Write-Info ("已新增待办 {0}: {1}" -f $item.id, $item.title) }
+    }
+    else {
+        $index = -1
+        for ($i = 0; $i -lt $items.Count; $i++) { if ([string](Get-Prop $items[$i] 'id' '') -eq $todoId) { $index = $i; break } }
+        if ($index -lt 0) { throw "找不到待办 id: $todoId（先运行 llm.cmd todo 查看）" }
+
+        if ($Delete) {
+            $removed = $items[$index]
+            $items.RemoveAt($index)
+            Write-Todos $ProjectRoot @($items)
+            if (-not $Quiet) { Write-Info ("已删除待办 {0}: {1}" -f $removed.id, $removed.title) }
+        }
+        else {
+            $old = $items[$index]
+            $next = [ordered]@{}
+            foreach ($k in @('id', 'title', 'status', 'owner', 'due', 'note')) { $next[$k] = [string](Get-Prop $old $k '') }
+            if (-not [string]::IsNullOrWhiteSpace($Title)) { $next['title'] = $Title.Trim() }
+            if (-not [string]::IsNullOrWhiteSpace($Owner)) { $next['owner'] = $Owner.Trim() }
+            if (-not [string]::IsNullOrWhiteSpace($Due)) { $next['due'] = $Due.Trim() }
+            if (-not [string]::IsNullOrWhiteSpace($Note)) { $next['note'] = $Note.Trim() }
+            if ($targetStatus -ne '') { $next['status'] = $targetStatus }
+            $next['updated_at'] = (Get-Now)
+            $items[$index] = [pscustomobject]$next
+            Write-Todos $ProjectRoot @($items)
+            if (-not $Quiet) { Write-Info ("已更新待办 {0}: {1} [{2}]" -f $next['id'], $next['title'], $next['status']) }
+        }
+    }
+
+    $tasksMarker = Join-Path $ProjectRoot '.ai\tasks-enabled'
+    if (Test-Path -LiteralPath $tasksMarker) {
+        $quietBefore = $Quiet
+        $Quiet = $true
+        try { Invoke-Tasks $ProjectRoot } catch { }
+        $Quiet = $quietBefore
+    }
+}
+
 # ---------------------------------------------------------------- 分发
 
 $projectRoot = Get-ProjectRoot $Root
@@ -982,13 +1105,17 @@ AI 协作层 v2 — .ai\llm.ps1
   .ai\llm.ps1 add     -Tool <name> -Summary "<一句话>" [-Action <a>] [-Status <s>]
                        [-Actor ai|human|system] [-Files a,b] [-Issue x] [-Next x]
                        [-Verification x] [-Tags a,b] [-Refs a,b] [-CmdLines a,b]
-                       [-FirmwareVersion x] [-Json <json>] [-FromFile <path>] [-NoStatus]
+                       [-FirmwareVersion x] [-Updates <旧记录id>] [-Json <json>] [-FromFile <path>] [-NoStatus]
   .ai\llm.ps1 check   [-Sensitive] [-Strict]
   .ai\llm.ps1 entries [-Publish|-Remove] [-Force]     # 默认只写 .ai\entries 母版
   .ai\llm.ps1 archive [-Before yyyy-MM-dd] [-MaxMB 2] [-Force]
   .ai\llm.ps1 board   [-Root <project-root>] [-Out <path>]
   .ai\llm.ps1 doctor
   .ai\llm.ps1 tasks                      # 生成 .ai\TASKS.md（任务记录清单；根目录 TASKS.html 由插件渲染）
+  .ai\llm.ps1 todo                       # 列出待办（.ai\todos.json）
+  .ai\llm.ps1 todo -Title "要做的事" [-Owner x] [-Due x] [-Note x]      # 新增
+  .ai\llm.ps1 todo -Id t1 [-TodoStatus todo|doing|done] [-Title x]      # 改状态/改内容
+  .ai\llm.ps1 todo -Id t1 -Delete                                       # 删除
 
 示例:
   & .ai\llm.ps1 add -Tool deepseek-harness -Action fix -Status ok `
@@ -1014,6 +1141,7 @@ AI 协作层 v2 — .ai\llm.ps1
     'entries' { Invoke-Entries -ProjectRoot $projectRoot -Publish:$Publish -Remove:$Remove -Force:$Force }
     'archive' { Invoke-Archive $projectRoot }
     'tasks' { Invoke-Tasks $projectRoot }
+    'todo' { Invoke-Todo $projectRoot }
     'board' {
         $scan = $projectRoot
         if ([string]::IsNullOrWhiteSpace($Root)) { $scan = Split-Path -Parent $projectRoot }

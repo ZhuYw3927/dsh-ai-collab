@@ -13,63 +13,33 @@ The point: any AI tool working in the repo (DSH, Claude Code, Cursor, Copilot, C
 
 > **Visual introduction (中文):** <https://ZhuYw3927.github.io/dsh-ai-collab/>
 
-> Status: **0.7.2, experimental**. Published on npm as [`dsh-ai-collab`](https://www.npmjs.com/package/dsh-ai-collab) and listed in the community plugin market — see [Known limitations](#known-limitations).
+> Status: **0.8.0, experimental**. Published on npm as [`dsh-ai-collab`](https://www.npmjs.com/package/dsh-ai-collab) and listed in the community plugin market — see [Known limitations](#known-limitations).
 
-## What's new in 0.7.2
+## What it does
 
-- **The rendered pages now match the introduction page.** `TASKS.html` uses the dark single-page
-  design: hero, four counters, plan / checklist / risk panels and a work-log table with tags,
-  filter chips, `/` search and copy-on-click record ids.
-- **Responsive by construction.** Wide windows get the table; below 1040 px the same rows become
-  cards that keep every column label, so a task list is readable on a phone.
-- **`dashboard.html` follows the same system** — projects / records / blocking counters, a
-  current-blockers list, a per-project trend and an overview table linking to each project's
-  `TASKS.html`.
-- **No false blockers.** Placeholder values such as `无` / `—` are ignored instead of counted.
-- Tests: **41** (unchanged count; renderer and layout update).
+| Capability | File | Why it matters |
+|---|---|---|
+| One entry file | `AGENTS.md` | every AI tool reads the same facts: build/flash commands, constraints, read-only paths |
+| Append-only work log | `.ai/log.jsonl` | progress survives sessions; existing lines are never rewritten |
+| Current state | `.ai/status.json` | phase, focus, blockers and next steps in one overwritten snapshot |
+| Task list | `.ai/todos.json` + `ai_todo` | real to-dos (`todo` / `doing` / `done`), merged at render time with open plan items, `status: todo` log records and `status.json` next steps |
+| Task list views | `TASKS.html`, `.ai/TASKS.md` | auto-rendered HTML (table on wide, cards on narrow) + markdown archive |
+| Plan and risks | `.ai/plan.json`, `.ai/PLAN.md` | execution plan, checklist and risk responses in one place |
+| Cross-project board | `../.ai/board.md`, `../.ai/dashboard.html` | see every sibling project without opening it |
+| Disciplines | global modules + `.ai/disciplines/` | rules that are actually injected into the prompt, not just written down |
+| Handoff | `.ai/SESSION_BOOT.md` | hand a session over to another AI tool or device |
 
-## What's new in 0.7.1
+## See it
 
-- **The store page now opens with a real screenshot.** The README starts with a capture of the
-  visual introduction page, and the plugin detail page renders this README directly (meta.detail
-  removed from both locales), so the screenshot, feature notes and limitations live in one place.
-- **One typeface.** The visual introduction page now uses a single sans-serif stack for copy and
-  headings; only code and counters stay monospace.
-- **No machine paths in public docs.** Example commands and links refer to `<workspace-parent>` /
-  `$env:DSH_HOME` instead of a local drive layout.
-- Tests: **41** (unchanged; docs and packaging release).
+`TASKS.html` — to-do table, plan panels and the work-log table with filter chips and `/` search
+(below 1040 px the same rows become cards that keep every column label):
 
-## What's new in 0.7.0
+![TASKS.html rendered from .ai/](https://raw.githubusercontent.com/ZhuYw3927/dsh-ai-collab/main/docs/shots/tasks.png)
 
-- **Clean project root.** The root now only holds what a human reads: `AGENTS.md` plus the rendered
-  HTML pages (`TASKS.html`). The markdown task list moved to `.ai/TASKS.md`; docs, scripts, release
-  artifacts and market clones live under `.ai/docs`, `.ai/scripts`, `.ai/dist` and `.ai/market`.
-- **HTML views regenerate themselves.** `ai_status`, `ai_log`, `ai_board`, `ai_plan` and `ai_init`
-  refresh `TASKS.html`, `.ai/PLAN.md` and `..\.ai\dashboard.html`; a global `session/event` hook
-  (8 s throttle per project) also covers **resumed** sessions, so a restart or a fresh plugin
-  install no longer needs a manual `ai_log` before the pages appear.
-- **Existing workspaces migrate on the next `ai-ensure` / `ai_init`**: a root `TASKS.md` is moved
-  into `.ai/` and re-rendered, so nothing is lost and the root stays clean.
-- Tests: **41** (2 new for artifact sync; all 39 existing tests pass).
+`dashboard.html` — cross-project board: project/record/blocking counters, current blockers,
+per-project trend and an overview table that links to each project's `TASKS.html`:
 
-## What's new in 0.6.0
-
-- **Plan & task management.** The new `ai_plan` tool (`show`/`set`/`done`) stores a structured plan
-  in `.ai/plan.json`: goals, checklists (with done/undone toggles), and risks (each with a
-  severity badge, a mitigation, and an active/resolved flag). Active risks are auto-merged into
-  `status.json` → `blockers` so they surface in every status readout.
-- **`TASKS.md` is now three-section** (plan → checklist → risks → log) and also rendered as
-  **`TASKS.html`**, a self-contained page with status badges and risk colour coding (since 0.7.2
-  it shares the dark visual system of the introduction page and switches to cards on narrow
-  screens). The `.ai/tasks-enabled` marker is no longer needed — `refreshTasks` creates it
-  automatically on first use.
-- **Cross-project dashboard**: `<workspace-parent>\.ai\dashboard.html` is generated after every
-  `ai_log` and `ai_init`. It scans all sibling projects, highlights rows with active blockers in
-  red, and renders a sparkline bar of recent record counts per project.
-- **Workspace layout cleaned**: root directory reduced to `AGENTS.md` + `TASKS.md` +
-  `dsh-ai-collab.html`; everything else now lives under `.ai/docs/`, `.ai/scripts/`,
-  `.ai/dist/` or `.ai/market/`. A stray `dsh-ai-collab-0.4.3.zip` was deleted.
-- Tests: **39** (14 new for plan, checklist, risk merging and HTML rendering; all 25 old tests pass).
+![cross-project dashboard](https://raw.githubusercontent.com/ZhuYw3927/dsh-ai-collab/main/docs/shots/dashboard.png)
 
 ## Requirements
 
@@ -138,12 +108,13 @@ index generated by `scripts/make-market-index.mjs`.
 | Tool | Does |
 |---|---|
 | `ai_status` | Reads `.ai/status.json` + the last N log records (start a session here) |
-| `ai_log` | Appends one record to `.ai/log.jsonl`; rejects invalid enums, requires `issue` for `blocked`/`failed`; refreshes `status.json`, the sibling board, `TASKS.html` and `.ai/SESSION_BOOT.md` |
-| `ai_check` | Validates every record: required fields, enums, timezone, monotonic `ts`, unique `id`; audits the §8 discipline list for drift |
+| `ai_log` | Appends one record to `.ai/log.jsonl`; rejects invalid enums, requires `issue` for `blocked`/`failed`; refreshes `status.json`, the sibling board, `TASKS.html` and `.ai/SESSION_BOOT.md`; `updates:"<old id>"` marks the previous record as superseded |
+| `ai_check` | Validates every record: required fields, enums, timezone, monotonic `ts`, unique `id`, length caps (`summary` ≤ 600, line ≤ 2000 chars); audits the §8 discipline list for drift |
 | `ai_board` | Read-only roll-up of sibling projects' `.ai/status.json` |
 | `ai_init` | Ensures the workspace: scaffold if missing, refresh stale `.ai/`/`AGENTS.md`, refresh stale board (idempotent) |
 | `ai_discipline` | Lists, adds, enables, disables and removes project disciplines; migrates/toggles the global discipline modules in `$DSH_HOME` |
 | `ai_handoff` | Reads or rewrites the cross-session handoff packet (`.ai/SESSION_BOOT.md`) and returns an inheritance prompt |
+| `ai_todo` | Maintains the manual items in `.ai/todos.json` (`list` / `add` / `done` / `update` / `remove`) and re-renders `TASKS.html`; the rendered list also derives items from the plan checklist, `status: todo` log records and `status.json` next steps |
 
 ## What `ai_init` creates
 
@@ -158,6 +129,9 @@ index generated by `scripts/make-market-index.mjs`.
    ├─ disciplines\        ← project discipline registry + rules\*.md
    ├─ LOG_FORMAT.md, SECURITY.md, schema\log.schema.json
    ├─ changelog\          ← version-level docs + patch engine
+   ├─ todos.json          ← task list (todo / doing / done)
+   ├─ plan.json, PLAN.md  ← execution plan, checklist, risk responses
+   ├─ TASKS.md            ← task list + work log (markdown archive)
    ├─ entries\            ← forwarding-file masters (publish on demand)
    └─ _archive\
 ```
@@ -171,6 +145,8 @@ Record shape (one JSON object per line):
 ```
 
 `status` ∈ `ok|partial|blocked|todo|failed`; `action` ∈ `task_start|task_done|fix|diagnosis|build|commit|doc|review|rollback|correction|maintenance|handoff`.
+
+Status changed later? Append a new record with `updates:"<old id>"`; the old line stays in the log, while `TASKS.md` / `TASKS.html` show only the newest state of the chain.
 
 ## Updating (after install)
 
@@ -285,6 +261,81 @@ get the mandatory "step 0" behaviour in every session:
   file, splits it into `$DSH_HOME/disciplines/gN.md` + `disciplines.json`, and rewrites
   `AGENTS.md` as a single marker plus the original text (byte-for-byte). Then use
   `global-disable` / `global-enable` to switch individual sections off or on.
+
+## Release notes
+
+### What's new in 0.8.0
+
+- **Real to-dos, not just history.** `.ai/todos.json` plus the `ai_todo` tool (and
+  `.ai/llm.cmd todo`) maintain manual items with `todo` / `doing` / `done`. At render time the
+  list also derives entries from the plan checklist, `status: todo` log records and
+  `status.json` next steps, so finishing the related work in the log updates the list without
+  editing it by hand.
+- **Log limits relaxed.** A single `summary` may now be 200 words / **600 characters**
+  (was 200), and one record may be **2000 characters** (was 1500) — tool, `llm.ps1`,
+  `schema/log.schema.json` and `LOG_FORMAT.md` agree.
+- **Stale states collapse.** Append a record with `updates:"<old id>"`; the task list shows
+  only the newest state of that chain while the log keeps every line (append-only rule intact).
+- **Detail page reads the README.** With no `meta.detail`, the marketplace/detail view falls
+  back to this file, which is now ordered as a product page (capabilities → screenshots →
+  install → tools → release notes).
+- Tests: **54**.
+
+### What's new in 0.7.2
+
+- **The rendered pages now match the introduction page.** `TASKS.html` uses the dark single-page
+  design: hero, four counters, plan / checklist / risk panels and a work-log table with tags,
+  filter chips, `/` search and copy-on-click record ids.
+- **Responsive by construction.** Wide windows get the table; below 1040 px the same rows become
+  cards that keep every column label, so a task list is readable on a phone.
+- **`dashboard.html` follows the same system** — projects / records / blocking counters, a
+  current-blockers list, a per-project trend and an overview table linking to each project's
+  `TASKS.html`.
+- **No false blockers.** Placeholder values such as `无` / `—` are ignored instead of counted.
+- Tests: **41** (unchanged count; renderer and layout update).
+
+### What's new in 0.7.1
+
+- **The store page now opens with a real screenshot.** The README starts with a capture of the
+  visual introduction page, and the plugin detail page renders this README directly (meta.detail
+  removed from both locales), so the screenshot, feature notes and limitations live in one place.
+- **One typeface.** The visual introduction page now uses a single sans-serif stack for copy and
+  headings; only code and counters stay monospace.
+- **No machine paths in public docs.** Example commands and links refer to `<workspace-parent>` /
+  `$env:DSH_HOME` instead of a local drive layout.
+- Tests: **41** (unchanged; docs and packaging release).
+
+### What's new in 0.7.0
+
+- **Clean project root.** The root now only holds what a human reads: `AGENTS.md` plus the rendered
+  HTML pages (`TASKS.html`). The markdown task list moved to `.ai/TASKS.md`; docs, scripts, release
+  artifacts and market clones live under `.ai/docs`, `.ai/scripts`, `.ai/dist` and `.ai/market`.
+- **HTML views regenerate themselves.** `ai_status`, `ai_log`, `ai_board`, `ai_plan` and `ai_init`
+  refresh `TASKS.html`, `.ai/PLAN.md` and `..\.ai\dashboard.html`; a global `session/event` hook
+  (8 s throttle per project) also covers **resumed** sessions, so a restart or a fresh plugin
+  install no longer needs a manual `ai_log` before the pages appear.
+- **Existing workspaces migrate on the next `ai-ensure` / `ai_init`**: a root `TASKS.md` is moved
+  into `.ai/` and re-rendered, so nothing is lost and the root stays clean.
+- Tests: **41** (2 new for artifact sync; all 39 existing tests pass).
+
+### What's new in 0.6.0
+
+- **Plan & task management.** The new `ai_plan` tool (`show`/`set`/`done`) stores a structured plan
+  in `.ai/plan.json`: goals, checklists (with done/undone toggles), and risks (each with a
+  severity badge, a mitigation, and an active/resolved flag). Active risks are auto-merged into
+  `status.json` → `blockers` so they surface in every status readout.
+- **`TASKS.md` is now three-section** (plan → checklist → risks → log) and also rendered as
+  **`TASKS.html`**, a self-contained page with status badges and risk colour coding (since 0.7.2
+  it shares the dark visual system of the introduction page and switches to cards on narrow
+  screens). The `.ai/tasks-enabled` marker is no longer needed — `refreshTasks` creates it
+  automatically on first use.
+- **Cross-project dashboard**: `<workspace-parent>\.ai\dashboard.html` is generated after every
+  `ai_log` and `ai_init`. It scans all sibling projects, highlights rows with active blockers in
+  red, and renders a sparkline bar of recent record counts per project.
+- **Workspace layout cleaned**: root directory reduced to `AGENTS.md` + `TASKS.md` +
+  `dsh-ai-collab.html`; everything else now lives under `.ai/docs/`, `.ai/scripts/`,
+  `.ai/dist/` or `.ai/market/`. A stray `dsh-ai-collab-0.4.3.zip` was deleted.
+- Tests: **39** (14 new for plan, checklist, risk merging and HTML rendering; all 25 old tests pass).
 
 ## Development
 

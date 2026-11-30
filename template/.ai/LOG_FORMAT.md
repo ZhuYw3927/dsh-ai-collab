@@ -12,7 +12,7 @@
 | 编码 | **UTF-8 无 BOM**（跨工具、跨平台最稳；PowerShell 5.1 读时必须 `-Encoding UTF8`） |
 | 换行 | **LF（`\n`）**，不用 CRLF；一行一个 JSON 对象 |
 | 写入 | **只追加**；一行一条；禁止修改/删除历史行 |
-| 单条长度 | 建议 ≤ 1200 字符，硬上限 1500（超了就把细节挪到 `changelog/`，`refs` 指过去） |
+| 单条长度 | 建议 ≤ 1500 字符，硬上限 2000（超了就把细节挪到 `changelog/`，`refs` 指过去） |
 | 读取时机 | 开工：`llm.cmd status` + `llm.cmd tail -N 10` |
 | 语言 | **英文键名 + 中文摘要**（键名固定，值可为中文，便于人读、机器解析） |
 | 归档 | 超过 **2 MB** 或按季度归档到 `_archive/`，`log.jsonl` 只留近期记录（见 §5） |
@@ -26,7 +26,7 @@
 | `id` | string | 唯一标识，`llm.cmd add` 自动生成，用于去重与 `corrects` 引用 |
 | `ts` | string | ISO-8601 带时区，如 `2026-11-04T15:29:29+08:00` |
 | `tool` | string | 生产者：`deepseek-harness` / `claude-code` / `cursor` / `codex` / `copilot` / `human` / `svn` / `keil-uv4` |
-| `summary` | string | 一句话结论（做了什么 + 结果），中文，≤120 字，单行 |
+| `summary` | string | 一句话结论（做了什么 + 结果），中文，≤200 字（硬上限 600 字符），单行；更长的细节写 `changelog/` 并用 `refs` 指过去 |
 | `status` | string | `ok` / `partial` / `blocked` / `todo` / `failed` |
 
 ## 3. 常用可选字段
@@ -48,6 +48,7 @@
 | `refs` | string[] | 文档/补丁锚点 |
 | `tags` | string[] | 自由标签 |
 | `corrects` | string | 被更正记录的 `id`（旧行永不修改） |
+| `updates` | string | 被本记录**取代状态**的旧记录 `id`（旧行仍保留；任务清单只显示最新一条） |
 | `agent` | string | 会话/子代理标识 |
 | `migrated_from` | string | 迁移来源：`v1-a` / `v1-b` |
 
@@ -69,6 +70,7 @@
 ## 6. 校正与撤销
 
 - 记录**不修改**。写错就追加一条 `action:"correction"` + `corrects:"<被更正的 id>"`，在 `summary` 里写清"原…，实为…"。
+- 状态变了（之前 todo / blocked，现在做完了）就追加一条新记录并带 `updates:"<旧 id>"`；旧行照旧保留，`.ai/TASKS.md` 与 `TASKS.html` 只显示链尾那条。
 - 任务取消：追加 `status:"failed"` 或 `"partial"` 并写明原因，不要删除已写记录。
 
 ## 7. 何时必须写 / 何时不必写
