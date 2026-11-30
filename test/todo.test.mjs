@@ -136,7 +136,7 @@ test('writeAllRenders picks up .ai/todos.json', async () => {
 
 test('deriveTodos merges plan, log, status and manual sources', () => {
   const manual = { items: [{ id: 't1', title: '手工项', status: 'todo', owner: '', due: '', note: '' }] }
-  const plan = { checklist: [{ id: 'c1', text: '计划未完成', done: false }, { id: 'c2', text: '计划已完成', done: true }], plan: [], risks: [] }
+  const plan = { checklist: [{ id: 'c1', item: '计划未完成', status: 'todo' }, { id: 'c2', item: '计划已完成', status: 'done' }, { id: 'c3', item: '计划进行中', status: 'in_progress' }], plan: [], risks: [] }
   const records = [{ id: 'r1', status: 'todo', summary: '日志待办' }, { id: 'r2', status: 'ok', summary: '普通记录' }]
   const items = deriveTodos(manual, plan, records, { next: ['状态下一步'] })
   const titles = items.map((it) => it.title)
@@ -144,9 +144,11 @@ test('deriveTodos merges plan, log, status and manual sources', () => {
   assert.ok(titles.includes('计划未完成'))
   assert.ok(titles.includes('日志待办'))
   assert.ok(titles.includes('状态下一步'))
+  assert.ok(titles.includes('计划进行中'))
   assert.ok(!titles.includes('计划已完成'))
   assert.ok(!titles.includes('普通记录'))
   assert.equal(items[0].source, 'plan')
+  assert.equal(items.find((it) => it.title === '计划进行中').status, 'doing')
   assert.equal(new Set(items.map((it) => it.title)).size, items.length)
 })
 
