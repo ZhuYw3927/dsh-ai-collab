@@ -13,7 +13,7 @@ The point: any AI tool working in the repo (DSH, Claude Code, Cursor, Copilot, C
 
 > **Visual introduction (中文):** <https://ZhuYw3927.github.io/dsh-ai-collab/>
 
-> Status: **0.8.0, experimental**. Published on npm as [`dsh-ai-collab`](https://www.npmjs.com/package/dsh-ai-collab) and listed in the community plugin market — see [Known limitations](#known-limitations).
+> Status: **0.8.1, experimental**. Published on npm as [`dsh-ai-collab`](https://www.npmjs.com/package/dsh-ai-collab) and listed in the community plugin market — see [Known limitations](#known-limitations).
 
 ## What it does
 
@@ -93,7 +93,7 @@ Restart the app. The profile's sessions (the GUI uses `desktop`) then expose the
 |---|---|
 | `Runtime/` | the plugin itself: `index.js`, `lib/`, `cordis.patch.yml`; `package.json#main` points here |
 | `Project/` | workspace scaffold: `install.ps1`, `ai-ensure.ps1`, `ai-init.ps1`, `AGENTS*.template.md`, `placeholders.sample.json`, `template/` |
-| `Docs/` | documents and screenshots: `CHANGELOG.md`, `PUBLISH.md`, the Pages landing page, this file's images |
+| `Docs/` | documents and screenshots: `DESIGN.md` (design review), `DETAIL.md` (manual), `CHANGELOG.md`, `PUBLISH.md`, the Pages landing page, this file's images |
 | `locale/` · `icon.svg` | display metadata, referenced from `package.json#exports` |
 | `test/` · `scripts/` · `.github/` | tests, maintenance scripts, CI |
 | `.ai/` | this repository's own work log (created by `ai-ensure`; not shipped) |
@@ -278,6 +278,22 @@ get the mandatory "step 0" behaviour in every session:
 
 ## Release notes
 
+### What's new in 0.8.1
+
+- **Repository archived.** `Runtime/` holds the plugin (`index.js`, `lib/`,
+  `cordis.patch.yml`), `Project/` the workspace scaffold (`install.ps1`, `ai-ensure.ps1`,
+  `ai-init.ps1`, templates), `Docs/` the documents and screenshots. `package.json`
+  (`main` / `exports` / files) follows; `PKG_ROOT` resolves the package root from `Runtime/`.
+- **Review hardening.** 0.8.0 review fixes (`Docs/FIXES-0.8.1.md`): workspace confinement for
+  every `root` parameter, owner-checked lock release, path-escape rejection in `apply_patches`,
+  strict sensitive-value guard on both back ends, validated `initScript`, spawn timeout.
+  The 0.8.1 re-review added the lock fix N1 (never delete a lock you do not own), marker
+  creation on adoption, and parity for `rev` / sensitive checks.
+- **Encoding fixed.** Every `.ps1` carries a UTF-8 BOM and `npm run check` enforces it:
+  PowerShell 5.1 on a zh-CN host decodes BOM-less scripts with code page 936, which garbled
+  Chinese output and could break the parser.
+- Tests: **59**.
+
 ### What's new in 0.8.0
 
 - **Real to-dos, not just history.** `.ai/todos.json` plus the `ai_todo` tool (and
@@ -341,8 +357,9 @@ get the mandatory "step 0" behaviour in every session:
 - **`TASKS.md` is now three-section** (plan → checklist → risks → log) and also rendered as
   **`TASKS.html`**, a self-contained page with status badges and risk colour coding (since 0.7.2
   it shares the dark visual system of the introduction page and switches to cards on narrow
-  screens). The `.ai/tasks-enabled` marker is no longer needed — `refreshTasks` creates it
-  automatically on first use.
+  screens). The `.ai/tasks-enabled` marker is the only switch: `install.ps1` creates it once
+  when adopting a project (`ai-ensure` keeps it for the DSH default workspace), and the plugin
+  never creates it on its own. Delete the file to stop rendering entirely.
 - **Cross-project dashboard**: `<workspace-parent>\.ai\dashboard.html` is generated after every
   `ai_log` and `ai_init`. It scans all sibling projects, highlights rows with active blockers in
   red, and renders a sparkline bar of recent record counts per project.

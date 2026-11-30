@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.1 (2026-11-30)
 
 - Refactor: repository root archived. The plugin moved into `Runtime/` (`index.js`, `lib/`,
   `cordis.patch.yml`), the workspace scaffold into `Project/` (`install.ps1`, `ai-ensure.ps1`,
@@ -11,6 +11,31 @@
   `ai-ensure.ps1` is looked up as `Project/ai-ensure.ps1`. `locale/` and `icon.svg` stay at the
   root because they are resolved through `package.json#exports`.
 - Docs: README gained a "Repository layout" section; Pages source must be switched to `Docs/`.
+- Docs: `Docs/DESIGN.md` — review-oriented design document (goals, layered architecture, file
+  protocol, tool semantics, lifecycle workflows, known limitations, review checklist, decision
+  timeline), assembled from the 0.8.0 code, the test suite and the 2026-11-04…11-30 session
+  history.
+- Fix (review 0.8.0, F1–F7 / S1–S9): see `Docs/FIXES-0.8.1.md` for the item-by-item ledger.
+  Highlights — workspace confinement for every `root` parameter (`allowOutsideWorkspace` is the
+  explicit escape hatch), `apply_patches.ps1` rejects paths escaping the project root,
+  `Backup-Agents` no longer swallows copy failures, the lock protocol gained stale takeover and
+  owner-checked release (both backends), `status` writes take the lock, `rev` increments in
+  PowerShell too, plan risks merge into `status.blockers` on both sides, `ai_check` has a real
+  `sensitive` parameter, `appendRecord` rejects over-long and sensitive records before writing,
+  `initScript` is validated, `spawnEnsure` has a timeout and output cap, `refreshTasks` no longer
+  auto-creates its marker, and `-Strict` / `-WhatIf` / `-Force` now do what they claim.
+- Fix (encoding): every `.ps1` now carries a UTF-8 BOM. Windows PowerShell 5.1 decodes BOM-less
+  scripts with the ANSI code page (936 on zh-CN), which garbled Chinese output and could break
+  the parser outright; `npm run check` enforces the BOM (`scripts/check-ps1-bom.mjs`,
+  `scripts/add-ps1-bom.mjs`) and `.ai/llm.cmd` switches the console to `chcp 65001`.
+- Log id format is now `YYYYMMDDTHHMMSSmmm-xxxxxx` (UTC + 6 hex) in both backends.
+- Fix (review 0.8.1, N1–N7): `lib/lock.js` no longer deletes a lock it does not own
+  (including the PowerShell text lock), `install.ps1` creates the `.ai/tasks-enabled` marker
+  once on adoption, `ai-ensure.ps1` stopped passing `-Force`, PowerShell `llm.cmd add` gained
+  the same strict sensitive-value guard as the JS tool, and `rev` accepts only JSON numbers.
+  See `Docs/FIXES-0.8.1.md` §6.
+- Tests: **59** (new: id format, length/sensitive rejection, two-tier sensitive matching,
+  two lock-ownership cases).
 
 ## 0.8.0 (2026-11-30)
 

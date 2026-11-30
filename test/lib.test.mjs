@@ -6,6 +6,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { normalizeConfig } from '../Runtime/lib/config.js'
+import { withLock } from '../Runtime/lib/lock.js'
 import { parseRecords, renderTasks, writeTasks } from '../Runtime/lib/tasks.js'
 
 test('normalizeConfig: defaults', () => {
@@ -30,7 +31,18 @@ test('normalizeConfig: maxTail bounds and initScript', () => {
   assert.equal(normalizeConfig({ maxTail: 0 }).maxTail, 10)
   assert.equal(normalizeConfig({ maxTail: 1e6 }).maxTail, 10)
   assert.equal(normalizeConfig({ maxTail: '7' }).maxTail, 7)
-  assert.equal(normalizeConfig({ initScript: '  C:\\x.ps1 ' }).initScript, 'C:\\x.ps1')
+  const dir = mkdtempSync(join(tmpdir(), 'ai-collab-init-'))
+  try {
+    const script = join(dir, 'x.ps1')
+    writeFileSync(script, '# noop', 'utf8')
+    assert.equal(normalizeConfig({ initScript: `  ${script} ` }).initScript, script)
+    const missing = normalizeConfig({ initScript: join(dir, 'missing.ps1') })
+    assert.equal(missing.initScript, '')
+    assert.ok(missing.warnings.some((w) => w.includes('initScript')))
+    assert.equal(normalizeConfig({ initScript: join(dir, 'x.txt') }).initScript, '')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
   assert.equal(normalizeConfig({ initScript: 42 }).initScript, '')
 })
 
@@ -82,6 +94,37 @@ test('writeTasks: no log means no file', () => {
     const result = writeTasks(dir, 'now')
     assert.equal(result.written, false)
     assert.equal(existsSync(join(dir, '.ai', 'TASKS.md')), false)
+  }
+  finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('withLock: releases a lock it owns', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dsh-lock-'))
+  try {
+    const lockPath = join(dir, '.log.lock')
+    const value = withLock(lockPath, () => {
+      assert.equal(existsSync(lockPath), true)
+      return 42
+    })
+    assert.equal(value, 42)
+    assert.equal(existsSync(lockPath), false)
+  }
+  finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('withLock: never deletes a lock taken over by the PowerShell backend', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dsh-lock-'))
+  try {
+    const lockPath = join(dir, '.log.lock')
+    withLock(lockPath, () => {
+      // Simulate llm.ps1 winning the lock after a stale takeover: text, not JSON.
+      writeFileSync(lockPath, 'pid=999 ts=2026-11-30T10:00:00.0000000Z', 'utf8')
+    })
+    assert.equal(existsSync(lockPath), true, 'text lock must survive our release')
   }
   finally {
     rmSync(dir, { recursive: true, force: true })

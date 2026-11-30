@@ -52,10 +52,16 @@ while ($i -lt $specLines.Count) {
 $backupRoot = Join-Path $Root '.tmp_backup'
 
 # ---------- apply ----------
+$rootFull = [System.IO.Path]::GetFullPath($Root).TrimEnd('\')
 $fail = 0
 foreach ($group in ($patches | Group-Object Rel)) {
     $rel = $group.Name
-    $path = Join-Path $Root ($rel -replace '/', '\')
+    $path = [System.IO.Path]::GetFullPath((Join-Path $Root ($rel -replace '/', '\')))
+    # `Rel` 来自补丁文件：`..\..\x` 或绝对路径会跑出项目根，必须挡住。
+    if (-not ($path.Equals($rootFull, [System.StringComparison]::OrdinalIgnoreCase) -or
+              $path.StartsWith($rootFull + '\', [System.StringComparison]::OrdinalIgnoreCase))) {
+        "PATH ESCAPES ROOT: $rel"; $fail++; continue
+    }
     if (-not (Test-Path -LiteralPath $path)) { "MISSING FILE: $rel"; $fail++; continue }
 
     $bytes = [System.IO.File]::ReadAllBytes($path)

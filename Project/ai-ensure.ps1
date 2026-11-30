@@ -131,7 +131,7 @@ if (-not $NoAgents) {
     if ($Force) { $needAgents = $true; $needFiles = $true }
 
     if (($needFiles -or $needAgents) -and $ph -and (Test-Path -LiteralPath $installer)) {
-        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installer -ProjectRoot $Root -Placeholders $ph -Force *> $null
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installer -ProjectRoot $Root -Placeholders $ph *> $null
         if ($LASTEXITCODE -eq 0) {
             $agentsUpdated = $needAgents
             $filesUpdated = $needFiles

@@ -51,6 +51,28 @@ export function writeFileAtomic(path, data, { encoding = 'utf8', retries = 6 } =
   }
 }
 
+/**
+ * Append `text` to `path` atomically.
+ *
+ * A plain `appendFile` can leave a half-written line when the process dies
+ * mid-write, so the caller-visible contract "log.jsonl is one JSON object per
+ * line" is only true if appends are all-or-nothing. Building the new content in
+ * a sibling temp file and renaming it over the target gives that guarantee at
+ * the cost of rewriting the file; logs here are small, and the project lock
+ * already serialises writers (so the read-modify-write cannot interleave).
+ */
+export function appendFileAtomic(path, text, { encoding = 'utf8' } = {}) {
+  const dir = dirname(path)
+  mkdirSync(dir, { recursive: true })
+  let previous = ''
+  try {
+    previous = readFileSync(path, encoding)
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error
+  }
+  writeFileAtomic(path, previous + text, { encoding })
+}
+
 /** Timestamp safe for filenames: 20261123-152000-123. */
 export function fileStamp(date = new Date()) {
   const p = (n, w = 2) => String(n).padStart(w, '0')

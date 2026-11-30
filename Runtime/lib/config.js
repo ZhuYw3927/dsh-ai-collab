@@ -7,6 +7,8 @@
  * used raw. Every rejected value is reported as a warning, never silently kept.
  */
 
+import { existsSync } from 'node:fs'
+
 const TRUE_WORDS = new Set(['true', '1', 'yes', 'on'])
 const FALSE_WORDS = new Set(['false', '0', 'no', 'off'])
 
@@ -36,7 +38,20 @@ function normaliseInitScript(value, warnings) {
     warnings.push(`initScript: expected a string path, got ${JSON.stringify(value)}; ignoring`)
     return ''
   }
-  return value.trim()
+  const text = value.trim()
+  if (!text) return ''
+  // This value is handed to `powershell -File`, so only accept a real .ps1 file
+  // (a directory or a missing path would make every ai_init fail late and
+  // confusingly, and an arbitrary path would widen the trust boundary).
+  if (!/\.ps1$/i.test(text)) {
+    warnings.push(`initScript: expected a .ps1 file, got ${JSON.stringify(text)}; ignoring`)
+    return ''
+  }
+  if (!existsSync(text)) {
+    warnings.push(`initScript: file not found ${JSON.stringify(text)}; ignoring`)
+    return ''
+  }
+  return text
 }
 
 /** @returns {{autoInit: boolean, maxTail: number, initScript: string, warnings: string[]}} */

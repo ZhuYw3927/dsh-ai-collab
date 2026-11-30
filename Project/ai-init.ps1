@@ -19,7 +19,7 @@
     # 只预览将执行的动作
     & "$env:DSH_HOME\tools\ai-init.ps1" -Root <project-root> -WhatIf
 #>
-[CmdletBinding()]
+[CmdletBinding(SupportsShouldProcess = $true)]
 param(
     [string]$Root = (Get-Location).Path,
     [string]$TemplateRoot = '',
@@ -39,6 +39,12 @@ $Root = (Resolve-Path -LiteralPath $Root).Path
 
 $installer = Join-Path $TemplateRoot 'install.ps1'
 if (-not (Test-Path -LiteralPath $installer)) { Fail "找不到安装器: $installer（框架目录被移动了？改 -TemplateRoot）" }
+
+# -WhatIf 必须在写任何文件之前生效（文档里承诺过，但以前只是空谈）。
+if ($WhatIfPreference) {
+    Step "预览：将执行 $installer -ProjectRoot `"$Root`" -Placeholders <生成/沿用>（不改动任何文件）"
+    exit 0
+}
 
 $llmCmd = Join-Path $Root '.ai\llm.cmd'
 if ((Test-Path -LiteralPath $llmCmd) -and -not $Force) {
@@ -93,9 +99,9 @@ else {
 
 # ---------- 2. 调用安装器 ----------
 Step "安装 AI 协作层 → $Root"
-$args = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $installer, '-ProjectRoot', $Root, '-Placeholders', $phPath)
-if ($Force) { $args += '-Force' }
-& powershell.exe @args
+$installArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $installer, '-ProjectRoot', $Root, '-Placeholders', $phPath)
+if ($Force) { $installArgs += '-Force' }
+& powershell.exe @installArgs
 if ($LASTEXITCODE -ne 0) { Fail "安装器返回 $LASTEXITCODE" }
 
 # ---------- 3. 收尾 ----------

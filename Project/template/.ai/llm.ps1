@@ -107,7 +107,9 @@ function Write-TextAtomic([string]$Path, [string]$Text) {
 }
 
 # 跨进程互斥：CreateNew 是原子的；超时抛错，由调用方决定是否继续。
-function Enter-ProjectLock([string]$Path, [int]$TimeoutMs = 15000) {
+# StaleMs 用于接管崩溃进程留下的锁：否则一个被杀掉的 llm.ps1 会让项目永久卡在
+# "获取锁超时"。
+function Enter-ProjectLock([string]$Path, [int]$TimeoutMs = 15000, [int]$StaleMs = 30000) {
     $sw = [Diagnostics.Stopwatch]::StartNew()
     while ($true) {
         try {
@@ -120,11 +122,26 @@ function Enter-ProjectLock([string]$Path, [int]$TimeoutMs = 15000) {
         }
         catch [System.IO.IOException] {
             if ($sw.ElapsedMilliseconds -gt $TimeoutMs) { throw "获取锁超时: $Path" }
+            if (Test-Path -LiteralPath $Path) {
+                try {
+                    $age = ((Get-Date).ToUniversalTime() - (Get-Item -LiteralPath $Path).LastWriteTimeUtc).TotalMilliseconds
+                    if ($age -gt $StaleMs) { Remove-Item -LiteralPath $Path -Force -ErrorAction Stop; continue }
+                }
+                catch { }
+            }
             Start-Sleep -Milliseconds 50
         }
     }
 }
-function Exit-ProjectLock([string]$Path) { Remove-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue }
+# 只删自己持有的锁：若等待期间锁被判为陈旧并被别的进程接管，无条件删除会误删对方的锁。
+function Exit-ProjectLock([string]$Path) {
+    try {
+        if (-not (Test-Path -LiteralPath $Path)) { return }
+        $text = [System.IO.File]::ReadAllText($Path, $Utf8NoBom)
+        if ($text -like "*pid=$PID *") { Remove-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue }
+    }
+    catch { }
+}
 
 $ActionEnum = @('task_start', 'task_done', 'fix', 'diagnosis', 'build', 'commit',
     'doc', 'review', 'rollback', 'correction', 'maintenance', 'handoff')
@@ -132,6 +149,21 @@ $StatusEnum = @('ok', 'partial', 'blocked', 'todo', 'failed')
 $ActorEnum = @('ai', 'human', 'system')
 
 $SensitivePattern = 'password|passwd|pwd|token|secret|apikey|api_key|BEGIN [A-Z ]*PRIVATE KEY|密码|口令|密钥|://[^/\s:]+:[^/\s@]+@'
+
+# 与 Runtime/lib/sensitive.js 的 STRICT 规则一致：写入路径只拦"像真值"的写法，
+# 避免把"减少固定 Token 税"这类散文误判。真实值放 .ai\private\ 后只写键名。
+$StrictSensitivePatterns = @(
+    '(?i)(password|passwd|pwd|secret|token|apikey|api[_-]?key|access[_-]?key|auth[_-]?token)\s*[:=]\s*\S',
+    '(密码|口令|密钥)\s*[:=：]\s*\S',
+    'BEGIN [A-Z ]*PRIVATE KEY',
+    '://[^/\s:]+:[^/\s@]+@'
+)
+function Test-StrictSensitive([string]$Text) {
+    foreach ($pattern in $StrictSensitivePatterns) {
+        if ($Text -match $pattern) { return $true }
+    }
+    return $false
+}
 
 function Write-Info([string]$Text) {
     if (-not $Quiet) { Write-Host $Text }
@@ -343,6 +375,10 @@ function Update-StatusFromLog([string]$ProjectRoot, $Record) {
     if (-not (Test-Path -LiteralPath $statusPath)) { return }
 
     $out = Copy-ObjectToOrdered (Get-StatusObject $ProjectRoot)
+    # 与 JS 后端一致：status 是覆盖式快照，rev 每次写入自增，便于判断是否陈旧。
+    # 只接受 JSON 数字；字符串 "5" 视为脏数据，重置为 1（JS 侧 Number.isInteger 同义）。
+    $revVal = Get-Prop $out 'rev' $null
+    $out['rev'] = $(if (($revVal -is [int]) -or ($revVal -is [long]) -or ($revVal -is [double])) { [int]$revVal + 1 } else { 1 })
     $out['last_log_ts'] = Get-Prop $Record 'ts' $null
     $out['last_log_id'] = Get-Prop $Record 'id' $null
     $out['updated_at'] = Get-Now
@@ -357,12 +393,35 @@ function Update-StatusFromLog([string]$ProjectRoot, $Record) {
         if ($out.Contains('blockers')) { $existing = @($out['blockers']) }
         $out['blockers'] = @(@($issueVal) + $existing | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) } | Select-Object -Unique)
     }
+    # 与 JS 后端一致：把 plan.json 里 status=active 的风险标题并入 blockers（去重）。
+    $planPath = Join-Path $ProjectRoot '.ai\plan.json'
+    if (Test-Path -LiteralPath $planPath) {
+        try {
+            $plan = (Read-TextFile $planPath) | ConvertFrom-Json
+            $titles = @()
+            if ($plan.risks) {
+                $titles = @($plan.risks | Where-Object { $_.status -eq 'active' } | ForEach-Object { [string]$_.risk })
+            }
+            if ($titles.Count -gt 0) {
+                $existing = @()
+                if ($out.Contains('blockers')) { $existing = @($out['blockers']) }
+                $out['blockers'] = @(@($existing) + @($titles) | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) } | Select-Object -Unique)
+            }
+        }
+        catch { }
+    }
     [void](Save-StatusObject $ProjectRoot $out)
 }
 
 # ---------------------------------------------------------------- 命令实现
 
 function Invoke-Status([string]$ProjectRoot) {
+    $lockPath = Join-Path $ProjectRoot '.ai\.log.lock'
+    $mutating = (-not [string]::IsNullOrWhiteSpace($Phase) -or -not [string]::IsNullOrWhiteSpace($Focus) -or
+        $Blockers.Count -gt 0 -or $NextSteps.Count -gt 0 -or $FromLog)
+    # 写 status.json 必须与 add 走同一把锁：否则 status 的读改写会和日志追加互相覆盖。
+    if ($mutating) { Enter-ProjectLock $lockPath }
+    try {
     $cur = Get-StatusObject $ProjectRoot
     if ($null -eq $cur) {
         Write-Warn2 "没有状态快照: $(Get-StatusPath $ProjectRoot)（运行 llm.ps1 add 或手工创建）"
@@ -413,6 +472,8 @@ function Invoke-Status([string]$ProjectRoot) {
         Write-Host ("最后记录: {0}" -f (Get-Prop $cur 'last_log_ts' '无'))
         Write-Host ("更新时间: {0}" -f (Get-Prop $cur 'updated_at' '?'))
     }
+    }
+    finally { if ($mutating) { Exit-ProjectLock $lockPath } }
 }
 
 function Invoke-Tail([string]$ProjectRoot) {
@@ -528,6 +589,9 @@ function Invoke-Add {
     if ($line.Length -gt 2000) {
         throw ("单条记录 {0} 字符，超过 2000 上限；请精简 summary，细节放 changelog" -f $line.Length)
     }
+    if (Test-StrictSensitive $line) {
+        throw '记录含疑似敏感值（密码/令牌/私钥），已拒绝写入；真实值放 .ai\private\ 后只写键名，或改写措辞'
+    }
 
     $logPath = Get-LogPath $ProjectRoot
     $dir = Split-Path -Parent $logPath
@@ -641,6 +705,12 @@ function Invoke-Check([string]$ProjectRoot) {
     if ($errors.Count -gt 0) {
         foreach ($e in $errors) { Write-Err2 $e }
         Write-Host ("校验失败: {0} 条错误 / {1} 条记录" -f $errors.Count, $lineNo) -ForegroundColor Red
+        exit 1
+    }
+
+    # -Strict：把警告也算失败，便于 CI 里挡住"字段缺失"这类慢性漂移。
+    if ($Strict -and $warnings.Count -gt 0) {
+        Write-Err2 ("严格模式：{0} 条警告视为失败" -f $warnings.Count)
         exit 1
     }
 
@@ -922,7 +992,7 @@ function Invoke-Board([string]$ProjectRoot) {
         [void]$sb.AppendLine('')
         foreach ($u in $unadopted) { [void]$sb.AppendLine("- $u") }
         [void]$sb.AppendLine('')
-        [void]$sb.AppendLine('接入方式：`_AI_Framework_v2\install.ps1 -ProjectRoot <路径> -Placeholders <该项目的 json>`')
+        [void]$sb.AppendLine('接入方式：`& "$env:DSH_HOME\tools\ai-ensure.ps1" -Root <路径>`（包内等价入口：`Project\install.ps1 -ProjectRoot <路径> -Placeholders <该项目的 json>`）')
     }
 
     [void]$sb.AppendLine('')

@@ -10,7 +10,7 @@
  * Lock files are deliberately separate per resource (log, tasks, agents,
  * ensure) so a writer never waits on a lock it already holds.
  */
-import { closeSync, mkdirSync, openSync, statSync, unlinkSync, writeSync } from 'node:fs'
+import { closeSync, mkdirSync, openSync, readFileSync, statSync, unlinkSync, writeSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { sleepSync } from './atomic.js'
 
@@ -56,8 +56,29 @@ export function withLock(lockPath, fn, { timeoutMs = 15000, staleMs = 30000, ret
   try {
     return fn()
   } finally {
-    try { unlinkSync(lockPath) } catch { /* already gone */ }
+    release(lockPath)
   }
+}
+
+/**
+ * Release only if we still own the lock. Two hazards this avoids:
+ *
+ * - Another process may have taken the lock over after our critical section was
+ *   declared stale (we were suspended); unlinking would then delete *its* lock
+ *   and let two writers in.
+ * - The PowerShell backend (`llm.ps1`) writes a text lock (`pid=… ts=…`), which
+ *   is not JSON. If we broke a stale text lock, parse fails and the conservative
+ *   action is to leave the file alone instead of deleting someone else's lock.
+ */
+function release(lockPath) {
+  let owner = null
+  try {
+    owner = JSON.parse(readFileSync(lockPath, 'utf8'))
+  } catch {
+    return // Not our JSON lock (or already gone): never delete blindly.
+  }
+  if (!owner || typeof owner.pid !== 'number' || owner.pid !== process.pid) return
+  try { unlinkSync(lockPath) } catch { /* already gone */ }
 }
 
 /** Non-blocking probe used by read-only callers that should not wait. */

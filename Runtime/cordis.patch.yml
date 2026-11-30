@@ -5,5 +5,8 @@
     - id: ai-collab
       name: dsh-ai-collab
       config:
+        # autoInit: true —— 出厂即接入：插件在任意项目 cwd 第一次被访问时，会在该目录
+        # 写 .ai/ 骨架并渲染 AGENTS.md（用包内 Project/ai-ensure.ps1，60 s 超时）。
+        # 只想在已有 .ai/ 的项目里工作就把它改成 false（或在此处加 initScript 指定别的脚本）。
         autoInit: true
         maxTail: 10

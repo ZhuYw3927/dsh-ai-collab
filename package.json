@@ -1,6 +1,6 @@
 {
   "name": "dsh-ai-collab",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "os": [
     "win32"
   ],
@@ -53,7 +53,7 @@
     "dsh": ">=0.2.1"
   },
   "scripts": {
-    "check": "node --check Runtime/index.js && node --check Runtime/lib/config.js && node --check Runtime/lib/tasks.js && node --check Runtime/lib/atomic.js && node --check Runtime/lib/lock.js && node --check Runtime/lib/disciplines.js && node --check Runtime/lib/handoff.js && node --check Runtime/lib/plan.js && node --check Runtime/lib/dashboard.js && node --check Runtime/lib/todos.js",
+    "check": "node --check Runtime/index.js && node --check Runtime/lib/config.js && node --check Runtime/lib/sensitive.js && node --check Runtime/lib/tasks.js && node --check Runtime/lib/atomic.js && node --check Runtime/lib/lock.js && node --check Runtime/lib/disciplines.js && node --check Runtime/lib/handoff.js && node --check Runtime/lib/plan.js && node --check Runtime/lib/dashboard.js && node --check Runtime/lib/todos.js && node scripts/check-ps1-bom.mjs",
     "test": "node --test test/smoke.test.mjs test/lib.test.mjs test/preservation.test.mjs test/discipline.test.mjs test/plan.test.mjs test/todo.test.mjs"
   }
 }

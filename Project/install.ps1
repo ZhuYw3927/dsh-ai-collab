@@ -4,9 +4,10 @@
     把 v2 协作层安装到一个项目根（AGENTS.md + .ai/ + 多工具入口文件）。
 
 .DESCRIPTION
-    幂等：可重复运行。框架文件（LOG_FORMAT / SECURITY / llm.ps1 / schema）会被更新；
-    项目自有文件（changelog/README.md、patches、log.jsonl、status.json）只在缺失时创建。
-    AGENTS.md 已存在时默认不覆盖，需要 -Force（覆盖前请自行备份）。
+    幂等：可重复运行。框架文件（LOG_FORMAT / SECURITY / llm.ps1 / schema）按内容差异更新
+    （内容相同则跳过，不刷 mtime；-Force 强制重写）。项目自有文件（changelog/README.md、
+    patches、log.jsonl、status.json）只在缺失时创建。AGENTS.md 只有带分区标记时才重渲染
+    generated 区；无标记的文件视为项目自有，永不改写。
 
 .EXAMPLE
     .\install.ps1 -ProjectRoot <project-root> -Placeholders .\_projects\demo.json
@@ -28,6 +29,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+# 默认只写有变化的文件；-Force 强制重写（备份/调试用）。
+$script:SkipUnchanged = -not [bool]$Force
 
 function Read-Utf8([string]$Path) { return [System.IO.File]::ReadAllText($Path, $Utf8NoBom) }
 
@@ -55,6 +58,12 @@ function Write-Utf8([string]$Path, [string]$Text) {
     $dir = Split-Path -Parent $Path
     if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
     $normalized = $Text -replace "`r`n", "`n"
+    # -Force 的真实语义：即使内容未变也重写。默认跳过无变化的写入，
+    # 避免每次 ai-ensure 都刷新 AGENTS.md/脚本的 mtime，也能让 diff 保持干净。
+    if ($script:SkipUnchanged -and (Test-Path -LiteralPath $Path)) {
+        $existing = [System.IO.File]::ReadAllText($Path, $Utf8NoBom)
+        if ($existing -ceq $normalized) { return }
+    }
     $tmp = Join-Path $dir ('.' + [System.IO.Path]::GetFileName($Path) + '.tmp-' + [guid]::NewGuid().ToString('N'))
     [System.IO.File]::WriteAllText($tmp, $normalized, $Utf8NoBom)
     for ($i = 0; $i -lt 8; $i++) {
@@ -77,16 +86,16 @@ function Write-Utf8([string]$Path, [string]$Text) {
 
 # AGENTS.md 变更前留一份可回滚快照（最多 10 份，位于 .ai\backups\）
 function Backup-Agents([string]$Path) {
-    try {
-        if (-not (Test-Path -LiteralPath $Path)) { return }
-        $backupDir = Join-Path (Join-Path (Split-Path -Parent $Path) '.ai') 'backups'
-        New-Item -ItemType Directory -Force -Path $backupDir | Out-Null
-        $stamp = (Get-Date).ToString('yyyyMMdd-HHmmss-fff')
-        Copy-Item -LiteralPath $Path -Destination (Join-Path $backupDir ("AGENTS.{0}.md" -f $stamp)) -Force
-        Get-ChildItem -LiteralPath $backupDir -Filter 'AGENTS.*.md' -File |
-            Sort-Object LastWriteTime -Descending | Select-Object -Skip 10 |
-            Remove-Item -Force -ErrorAction SilentlyContinue
-    } catch { }
+    if (-not (Test-Path -LiteralPath $Path)) { return }
+    # 备份失败必须中止覆写：吞掉异常再往下走等于把旧 AGENTS.md 直接交给新版本覆盖，
+    # 回滚路径就断了。
+    $backupDir = Join-Path (Join-Path (Split-Path -Parent $Path) '.ai') 'backups'
+    New-Item -ItemType Directory -Force -Path $backupDir | Out-Null
+    $stamp = (Get-Date).ToString('yyyyMMdd-HHmmss-fff')
+    Copy-Item -LiteralPath $Path -Destination (Join-Path $backupDir ("AGENTS.{0}.md" -f $stamp)) -ErrorAction Stop
+    Get-ChildItem -LiteralPath $backupDir -Filter 'AGENTS.*.md' -File |
+        Sort-Object LastWriteTime -Descending | Select-Object -Skip 10 |
+        Remove-Item -Force -ErrorAction SilentlyContinue
 }
 
 # 整理成 2 空格缩进、无多余空格的 JSON
@@ -217,6 +226,14 @@ if (-not (Test-Path -LiteralPath $statusPath)) {
 }
 else {
     Step '保留: .ai\status.json（已存在）'
+}
+
+# 任务清单标记：接入本身就是显式动作，默认启用 TASKS.html / TASKS.md 渲染；
+# 删除该文件即可关闭（ai-ensure / 插件都不会再自动创建它）。
+$tasksMarker = Join-Path $dstLlm 'tasks-enabled'
+if (-not (Test-Path -LiteralPath $tasksMarker)) {
+    New-Item -ItemType File -Force -Path $tasksMarker | Out-Null
+    Step '创建: .ai\tasks-enabled（启用 TASKS.md / TASKS.html 渲染）'
 }
 
 # 读取纪律注册表，生成 AGENTS.md §8 的清单表与内联规则块。

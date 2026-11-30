@@ -1,23 +1,29 @@
 /**
- * dsh-ai-collab — AI 协作层 v2 的 DSH 插件（原型；默认不安装）
+ * dsh-ai-collab — AI 协作层 v2 的 DSH 插件。
  *
  * 作用：把 .ai/ 协作层的常用动作暴露成原生工具，并在需要时自动为工作区接入骨架。
  *      纪律本身仍由 $DSH_HOME/AGENTS.md 全局注入，本插件只补“能力”和“自动化”。
  *
- * 两个安装前必须核实的 API 点（用 Creator 模式的 cordis_inspect_query 查）：
- *   1) defineTool 的 output.render 返回值契约（当前实现返回纯文本字符串）；
- *   2) 'tools' 是否就是 ctx.tools 的注入名（当前按官方示例 inject = ['tools']）。
- * 插件异常会影响 Host 启动，所以首次安装请用 --patch 隔离验证，见 README。
+ * 配置（Runtime/cordis.patch.yml）：
+ *   autoInit: true   出厂即开启——会话工作区缺 .ai/ 时自动跑一次 Project/ai-ensure.ps1。
+ *                    脚本本身会跳过临时目录/非项目目录，但“任意项目 cwd 首次被访问时
+ *                    会在该目录写 .ai/ 与 AGENTS.md”是这条默认值的预期副作用；
+ *                    不希望自动接入时把它改成 false（config 归一化默认值仍为 false）。
+ *   maxTail: 10      ai_status 返回的最近记录条数。
+ *   initScript: ''   自定义接入脚本（必须是存在的 .ps1；越界/不存在会被忽略并告警）。
+ *
+ * defineTool 的 output.render 返回内容块数组；`tools` 是 ctx.tools 的注入名。
  */
 import { existsSync, mkdirSync, appendFileSync, readFileSync, readdirSync, renameSync, statSync, rmSync, writeFileSync } from 'node:fs'
-import { join, dirname, basename } from 'node:path'
+import { join, dirname, basename, isAbsolute, relative, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { homedir } from 'node:os'
 import { spawn } from 'node:child_process'
 import { normalizeConfig } from './lib/config.js'
 import { writeTasks } from './lib/tasks.js'
-import { writeFileAtomic, readText, backupFile } from './lib/atomic.js'
+import { appendFileAtomic, writeFileAtomic, readText, backupFile } from './lib/atomic.js'
 import { withLock } from './lib/lock.js'
+import { broadSensitiveHits, strictSensitiveHits } from './lib/sensitive.js'
 import {
   addGlobalModule, auditProject, listProject, loadGlobal, loadProject, migrateGlobal,
   normaliseRegistry, projectDir, projectRegistryPath, projectRulesDir, removeGlobalModule,
@@ -151,8 +157,21 @@ function nowIso() {
     `${sign}${pad(Math.trunc(off / 60))}:${pad(off % 60)}`
 }
 
+/**
+ * 记录 id：`YYYYMMDDTHHMMSSmmm-xxxxxx`（UTC 时间戳 + 6 位十六进制随机）。
+ * 与 `Project/template/.ai/llm.ps1` 的 `New-RecordId` 同一格式、同一时区，
+ * 保证 JS 工具与 llm.cmd 写出的 id 可比较、可排序（schema 也只要求 minLength，
+ * 但两端格式必须一致，否则看板/去重逻辑的排序会错乱）。
+ */
 function newId() {
-  return `${Date.now().toString(36)}-${Math.random().toString(16).slice(2, 8)}`
+  const d = new Date()
+  const pad = (n, w = 2) => String(n).padStart(w, '0')
+  const stamp = `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}T` +
+    `${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}${pad(d.getUTCMilliseconds(), 3)}`
+  const hex = '0123456789abcdef'
+  let rnd = ''
+  for (let i = 0; i < 6; i += 1) rnd += hex[Math.floor(Math.random() * 16)]
+  return `${stamp}-${rnd}`
 }
 
 function aiDir(root) { return join(root, '.ai') }
@@ -205,12 +224,22 @@ function appendRecord(root, input) {
   const errors = recordErrors(rec, 0)
   if (errors.length > 0) throw new Error(`记录校验失败，未写入: ${errors.join('; ')}`)
 
+  // Enforce the line budget at write time (not only in ai_check): a record that
+  // would make the file unreadable by `check` must never be appended.
+  const line = JSON.stringify(rec)
+  if (line.length > LINE_MAX) {
+    throw new Error(`单条记录 ${line.length} 字符，超过 ${LINE_MAX} 上限；请精简 summary，细节放 .ai/changelog/`)
+  }
+  if (strictSensitiveHits(line)) {
+    throw new Error('记录疑似含敏感值（password=/secret=/私钥/带口令 URL）；请改放 .ai/private/ 并只引用键名')
+  }
+
   // One writer at a time per project: append + status read-modify-write must be
   // a unit, otherwise two sessions overwrite each other's status fields.
   const lockPath = join(aiDir(root), '.log.lock')
   return withLock(lockPath, () => {
     mkdirSync(aiDir(root), { recursive: true })
-    appendFileSync(logPath(root), JSON.stringify(rec) + '\n', 'utf8')
+    appendFileAtomic(logPath(root), line + '\n')
 
     const st = readJson(statusPath(root))
     if (st) {
@@ -249,18 +278,36 @@ function spawnEnsure(root, config, extraArgs = []) {
   }
   // 注意：这里不能加 detached —— 在 Electron/无控制台的宿主里 detached 子进程会立刻消失，
   // ai-ensure 根本不执行（表现为 ai_init/autoInit “静默无效”）。同步取回输出才能验证结果。
+  // 超时与输出上限：脚本卡住/刷屏时不能让工具调用无限 await 或把内存吃满。
+  const timeoutMs = 60_000
+  const outputCap = 64 * 1024
   try {
     const child = spawn('powershell.exe', args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
     let out = ''
     let err = ''
-    child.stdout?.on('data', (d) => { out += d })
-    child.stderr?.on('data', (d) => { err += d })
-    const done = new Promise((resolve) => {
-      child.on('error', (e) => resolve({ ok: false, error: `${e.code || e.name}: ${e.message}` }))
-      child.on('close', (code) => resolve({ ok: code === 0, code, out: out.trim(), err: err.trim().slice(0, 500) }))
+    let timedOut = false
+    const timer = setTimeout(() => {
+      timedOut = true
+      try { child.kill() } catch { /* already gone */ }
+    }, timeoutMs)
+    child.stdout?.on('data', (d) => { if (out.length < outputCap) out += d })
+    child.stderr?.on('data', (d) => { if (err.length < outputCap) err += d })
+    const done = new Promise((resolveDone) => {
+      child.on('error', (e) => {
+        clearTimeout(timer)
+        resolveDone({ ok: false, error: `${e.code || e.name}: ${e.message}` })
+      })
+      child.on('close', (code) => {
+        clearTimeout(timer)
+        if (timedOut) {
+          resolveDone({ ok: false, code, timedOut: true, error: `timeout after ${timeoutMs}ms`, out: out.trim(), err: err.trim().slice(0, 500) })
+          return
+        }
+        resolveDone({ ok: code === 0, code, out: out.trim(), err: err.trim().slice(0, 500) })
+      })
     })
     done.then((r) => {
-      appendLog('ai-collab-ensure.log', `root=${root} code=${r.code ?? '-'} ${r.ok ? 'ok' : 'fail'} ${(r.out || r.err || r.error || '').slice(0, 300)}`)
+      appendLog('ai-collab-ensure.log', `root=${root} code=${r.code ?? '-'} ${r.ok ? 'ok' : 'fail'}${r.timedOut ? ' timeout' : ''} ${(r.out || r.err || r.error || '').slice(0, 300)}`)
     })
     return { started: true, script, pid: child.pid, done }
   } catch (error) {
@@ -303,13 +350,15 @@ function maybeRefreshBoard(root) {
 
 /**
  * 写日志后刷新任务清单（.ai/TASKS.md + 根 TASKS.html + .ai/PLAN.md）。
- * 首次触发时自动创建 .ai\tasks-enabled（不再需要手动开）。
+ * 仅在 `.ai\tasks-enabled` 存在时渲染：该标记由 ai-ensure 在接入时按需创建
+ * （默认工作区自动启用），删掉它即可真正关掉渲染 —— 渲染不再自己创建标记，
+ * 否则这个开关永远关不掉。
  * 进程内渲染：不执行工作区自带的 .ai/llm.ps1，避免仓库脚本被插件执行。
  */
 function refreshTasks(root) {
   try {
     const marker = join(root, '.ai', 'tasks-enabled')
-    if (!existsSync(marker)) mkdirSync(marker, { recursive: true })
+    if (!existsSync(marker)) return
     const st = readJson(statusPath(root))
     const projectName = (st && st.project) || basename(root)
     const result = withLock(join(root, '.ai', '.tasks.lock'), () => writeTasks(root, nowIso(), projectName))
@@ -492,6 +541,22 @@ function registerTools(ctx, opts, defineTool, spec) {
     } catch { /* 服务不可用时回退 */ }
     return process.cwd()
   }
+  /** `child` 是否位于 `parent` 之内（含相等）；用于工作区边界判断。 */
+  const inside = (child, parent) => {
+    const rel = relative(parent, child)
+    return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
+  }
+  // 显式 root 默认只允许落在会话工作区内。否则被注入的会话可以让
+  // ai_init/ai_log 在任意可写目录里建 .ai/、重写 AGENTS.md —— "工作区之外不接入"
+  // 就成了空话。跨工作区（汇总多个项目）是真实需求，所以保留逃生口，但必须显式。
+  const targetRoot = async (args, exec, { mutating = true } = {}) => {
+    const cwd = await rootOf(exec)
+    if (!args?.root) return cwd
+    const target = resolve(String(args.root))
+    if (!mutating || args?.allowOutsideWorkspace === true) return target
+    if (inside(target, cwd)) return target
+    throw new Error(`拒绝写工作区之外的目录: ${target}（会话工作区 ${cwd}）。确需跨工作区操作请显式传 allowOutsideWorkspace: true。`)
+  }
   // DSH 契约：output.render 必须返回内容块数组；schema 用值 schema DSL 的 json 节点
   const output = { schema: { type: 'json' }, render: (args, value) => [{ type: 'text', text: JSON.stringify(value, null, 2) }] }
 
@@ -560,8 +625,8 @@ function registerTools(ctx, opts, defineTool, spec) {
   registered.push('ai_check')
   ctx.tools.register(defineTool({
     name: 'ai_check',
-    description: '校验 .ai/log.jsonl（必填字段/枚举/ts 单调/id 唯一）与 status.json 的可解析性。',
-    parameters: {},
+    description: '校验 .ai/log.jsonl（必填字段/枚举/ts 单调/id 唯一）与 status.json 的可解析性；sensitive=true 时按 SECURITY.md 规则扫描疑似敏感信息。',
+    parameters: { sensitive: { type: 'boolean', description: '同时扫描日志/status/AGENTS.md/TASKS.md/todos.json 中的疑似敏感信息（提交前用）' } },
     output,
     async execute(args, exec) {
       const r = await rootOf(exec)
@@ -575,8 +640,14 @@ function registerTools(ctx, opts, defineTool, spec) {
           errors.push(`第 ${index + 1} 行: 单条记录 ${line.length} 字符，超过 ${LINE_MAX}（细节请写进 .ai/changelog/ 并用 refs 指过去）`)
         }
         for (const e of recordErrors(rec, index + 1)) errors.push(e)
+        // A `null`/array line has no id: report it and move on instead of
+        // throwing a TypeError that hides the remaining problems.
+        if (!rec || typeof rec !== 'object') return
         if (ids.has(rec.id)) errors.push(`第 ${index + 1} 行: id 重复`)
         ids.add(rec.id)
+        if (args?.sensitive === true && broadSensitiveHits(line)) {
+          errors.push(`第 ${index + 1} 行: 疑似敏感信息（password/token/私钥/凭据 URL）；确认后改为 .ai/private/ 键名引用`)
+        }
         const t = Date.parse(rec.ts)
         if (!Number.isNaN(t)) {
           if (prev !== null && t < prev) errors.push(`第 ${index + 1} 行: ts 倒退`)
@@ -584,6 +655,15 @@ function registerTools(ctx, opts, defineTool, spec) {
         }
       })
       if (!readJson(statusPath(r))) errors.push('status.json 缺失或不可解析')
+      if (args?.sensitive === true) {
+        // SECURITY.md 承诺"日志、状态、AGENTS.md 可随时分享"，所以这三处都要扫；
+        // TASKS.md 由日志派生、todos.json 也是对外可见的渲染来源，一并覆盖。
+        for (const file of [statusPath(r), join(r, 'AGENTS.md'), join(aiDir(r), 'TASKS.md'), join(aiDir(r), 'todos.json')]) {
+          const text = readText(file)
+          if (!text) continue
+          if (broadSensitiveHits(text)) errors.push(`疑似敏感信息: ${relative(r, file)}`)
+        }
+      }
       try {
         for (const drift of auditProject(r, readText(join(r, 'AGENTS.md')))) errors.push(`§8 漂移: ${drift}`)
       } catch (error) {
@@ -628,10 +708,13 @@ function registerTools(ctx, opts, defineTool, spec) {
   ctx.tools.register(defineTool({
     name: 'ai_init',
     description: '接入并同步当前工作区：缺 .ai 则创建，框架副本/AGENTS.md 过期则更新，看板过期则刷新（幂等）。',
-    parameters: { root: { type: 'string', description: '目标工作区，缺省为会话 cwd' } },
+    parameters: {
+      root: { type: 'string', description: '目标工作区，缺省为会话 cwd' },
+      allowOutsideWorkspace: { type: 'boolean', description: '允许 root 落在会话工作区之外（跨工作区接入时用）' },
+    },
     output,
     async execute(args, exec) {
-      const target = args?.root || await rootOf(exec)
+      const target = await targetRoot(args, exec)
       if (!SCAFFOLD_SUPPORTED) {
         return { root: target, started: false, reason: `unsupported-platform: ${process.platform}` }
       }
@@ -680,11 +763,13 @@ function registerTools(ctx, opts, defineTool, spec) {
       priority: { type: 'number', description: '排序权重，越小越靠前' },
       force: { type: 'boolean', description: 'global-migrate 时重建已存在的模块（先备份）' },
       root: { type: 'string', description: '目标工作区，缺省为会话 cwd' },
+      allowOutsideWorkspace: { type: 'boolean', description: '允许 root 落在会话工作区之外（跨工作区汇总用；写入类操作默认拒绝）' },
     },
     output,
     async execute(args, exec) {
       const action = String(args?.action || '')
-      const r = args?.root ? String(args.root) : await rootOf(exec)
+      const mutating = action !== 'list' && action !== 'global-list' && !action.startsWith('global-')
+      const r = await targetRoot(args, exec, { mutating })
       const id = String(args?.id || '').trim()
 
       if (action === 'list') {
@@ -769,11 +854,12 @@ function registerTools(ctx, opts, defineTool, spec) {
       action: { type: 'string', enum: ['read', 'write', 'inherit'], description: 'read 只返回内容；write 重新生成；inherit 生成并返回给新会话的提示语' },
       maxTail: { type: 'number', description: '摘录最近多少条记录（默认 10，最大 50）' },
       root: { type: 'string', description: '目标工作区，缺省为会话 cwd' },
+      allowOutsideWorkspace: { type: 'boolean', description: '允许 root 落在会话工作区之外（跨工作区汇总用；写入类操作默认拒绝）' },
     },
     output,
     async execute(args, exec) {
-      const r = args?.root ? String(args.root) : await rootOf(exec)
       const action = String(args?.action || 'read')
+      const r = await targetRoot(args, exec, { mutating: action !== 'read' })
       const maxTail = Number.isFinite(Number(args?.maxTail)) ? Number(args.maxTail) : opts.maxTail
       let boot = null
       if (action !== 'read') boot = writeSessionBoot(r, { maxTail })
@@ -800,11 +886,12 @@ function registerTools(ctx, opts, defineTool, spec) {
       items: { type: 'array', items: { type: 'json' }, description: 'set 时的项数组（JSON 对象列表）' },
       id: { type: 'string', description: 'done 时的清单项 id' },
       root: { type: 'string', description: '目标工作区，缺省为会话 cwd' },
+      allowOutsideWorkspace: { type: 'boolean', description: '允许 root 落在会话工作区之外（跨工作区汇总用；写入类操作默认拒绝）' },
     },
     output,
     async execute(args, exec) {
-      const r = args?.root ? String(args.root) : await rootOf(exec)
       const action = String(args?.action || 'show')
+      const r = await targetRoot(args, exec, { mutating: action !== 'show' })
       const now = nowIso()
 
       if (action === 'show') {
@@ -852,12 +939,13 @@ function registerTools(ctx, opts, defineTool, spec) {
       due: { type: 'string', description: '截止时间或日期' },
       note: { type: 'string', description: '短提示（细节写日志或 changelog）' },
       root: { type: 'string', description: '目标工作区，缺省为会话 cwd' },
+      allowOutsideWorkspace: { type: 'boolean', description: '允许 root 落在会话工作区之外（跨工作区汇总用；写入类操作默认拒绝）' },
     },
     output,
     async execute(args, exec) {
-      const r = args?.root ? String(args.root) : await rootOf(exec)
-      if (!existsSync(aiDir(r))) throw new Error(`未接入 .ai 协作层: ${r}`)
       const action = String(args?.action || 'list')
+      const r = await targetRoot(args, exec, { mutating: action !== 'list' })
+      if (!existsSync(aiDir(r))) throw new Error(`未接入 .ai 协作层: ${r}`)
       const now = nowIso()
 
       if (action === 'list') {
