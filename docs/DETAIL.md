@@ -8,7 +8,9 @@ a current-state snapshot, and version-level change notes.
 
 This long-form manual ships inside the package. The DSH store detail page renders `README.md`
 instead — the `meta.detail` pointer was removed from both locales in 0.7.1 — so the store shows
-the screenshot, feature notes and limitations from one document.
+the screenshot, feature notes and limitations from one document. Since 0.8.2 that README is
+Chinese (it is the page readers see); the English original lives in `README.en.md`, and both
+files link to each other at the top.
 
 ## Why
 

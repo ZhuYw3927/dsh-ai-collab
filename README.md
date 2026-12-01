@@ -2,78 +2,77 @@
 
 [![ci](https://github.com/ZhuYw3927/dsh-ai-collab/actions/workflows/ci.yml/badge.svg)](https://github.com/ZhuYw3927/dsh-ai-collab/actions/workflows/ci.yml)
 
-![dsh-ai-collab: one project memory shared by every AI tool](https://raw.githubusercontent.com/ZhuYw3927/dsh-ai-collab/main/docs/preview.png)
+![dsh-ai-collab：一个项目记忆，所有 AI 工具共享](https://raw.githubusercontent.com/ZhuYw3927/dsh-ai-collab/main/docs/preview.png)
 
-A [DeepSeek Harness](https://github.com/deepseek-ai) bundle that adds a **project-agnostic AI collaboration layer** built around two ideas:
+**中文** | [English](README.en.md)
 
-- `AGENTS.md` — the single entry file at the project root (facts: build/flash commands, constraints, read-only dirs);
-- `.ai/` — one hidden folder holding an append-only work log, a current-state snapshot, a JSON schema and archive.
+一个 [DeepSeek Harness](https://github.com/deepseek-ai) 插件，给任意项目加一层**与项目无关的 AI 协作层**，围绕两个东西：
 
-The point: any AI tool working in the repo (DSH, Claude Code, Cursor, Copilot, Codex) reads and writes the same progress, instead of rediscovering the project every session.
+- `AGENTS.md` —— 项目根目录的唯一入口文件（事实：构建/烧录命令、硬性约束、只读目录）；
+- `.ai/` —— 一个隐藏目录，放只追加的工作日志、当前状态快照、JSON Schema 与归档。
 
-> **Visual introduction (中文):** <https://ZhuYw3927.github.io/dsh-ai-collab/>
+要点：在这个仓库里干活的任何 AI 工具（DSH、Claude Code、Cursor、Copilot、Codex）读写的都是同一份进度，而不是每个会话从零重新认识项目。
 
-> Status: **0.8.1, experimental**. Published on npm as [`dsh-ai-collab`](https://www.npmjs.com/package/dsh-ai-collab) and listed in the community plugin market — see [Known limitations](#known-limitations).
+> **可视化介绍：** <https://ZhuYw3927.github.io/dsh-ai-collab/>
 
-## What it does
+> 状态：**0.8.2，实验性**。已发布到 npm：[`dsh-ai-collab`](https://www.npmjs.com/package/dsh-ai-collab)，并收录在社区插件市场 —— 已知限制见[文末](#已知限制)。
 
-| Capability | File | Why it matters |
+## 它能做什么
+
+| 能力 | 落在哪 | 为什么重要 |
 |---|---|---|
-| One entry file | `AGENTS.md` | every AI tool reads the same facts: build/flash commands, constraints, read-only paths |
-| Append-only work log | `.ai/log.jsonl` | progress survives sessions; existing lines are never rewritten |
-| Current state | `.ai/status.json` | phase, focus, blockers and next steps in one overwritten snapshot |
-| Task list | `.ai/todos.json` + `ai_todo` | real to-dos (`todo` / `doing` / `done`), merged at render time with open plan items, `status: todo` log records and `status.json` next steps |
-| Task list views | `TASKS.html`, `.ai/TASKS.md` | auto-rendered HTML (table on wide, cards on narrow) + markdown archive |
-| Plan and risks | `.ai/plan.json`, `.ai/PLAN.md` | execution plan, checklist and risk responses in one place |
-| Cross-project board | `../.ai/board.md`, `../.ai/dashboard.html` | see every sibling project without opening it |
-| Disciplines | global modules + `.ai/disciplines/` | rules that are actually injected into the prompt, not just written down |
-| Handoff | `.ai/SESSION_BOOT.md` | hand a session over to another AI tool or device |
+| 唯一入口文件 | `AGENTS.md` | 所有 AI 工具读到同一份事实：构建/烧录命令、约束、只读路径 |
+| 只追加工作日志 | `.ai/log.jsonl` | 进度跨会话保留；已有行永不改写 |
+| 当前状态 | `.ai/status.json` | 阶段、焦点、阻塞、下一步，一份覆盖式快照 |
+| 待办清单 | `.ai/todos.json` + `ai_todo` | 真正的待办（`todo` / `doing` / `done`），渲染时自动合并计划清单、`status: todo` 日志记录与 `status.json` 下一步 |
+| 任务清单视图 | `TASKS.html`、`.ai/TASKS.md` | 自动渲染的 HTML（宽屏表格、窄屏卡片）+ markdown 归档 |
+| 计划与风险 | `.ai/plan.json`、`.ai/PLAN.md` | 执行计划、检查清单、风险应对集中在一处 |
+| 跨项目看板 | `../.ai/board.md`、`../.ai/dashboard.html` | 不打开项目也能看到同级所有项目的状态 |
+| 纪律 | 全局模块 + `.ai/disciplines/` | 规则真正被注入提示词，而不只是写下来 |
+| 交接 | `.ai/SESSION_BOOT.md` | 把会话交接给另一个 AI 工具或另一台设备 |
 
-## See it
+## 界面预览
 
-`TASKS.html` — to-do table, plan panels and the work-log table with filter chips and `/` search
-(below 1040 px the same rows become cards that keep every column label):
+`TASKS.html` —— 待办表格、计划面板、带筛选标签与 `/` 搜索的工作日志表
+（宽度小于 1040 px 时同样的行变成卡片，保留每一列的标签）：
 
-![TASKS.html rendered from .ai/](https://raw.githubusercontent.com/ZhuYw3927/dsh-ai-collab/main/docs/shots/tasks.png)
+![由 .ai/ 渲染的 TASKS.html](https://raw.githubusercontent.com/ZhuYw3927/dsh-ai-collab/main/docs/shots/tasks.png)
 
-`dashboard.html` — cross-project board: project/record/blocking counters, current blockers,
-per-project trend and an overview table that links to each project's `TASKS.html`:
+`dashboard.html` —— 跨项目看板：项目/记录/阻塞计数器、当前阻塞、每个项目的趋势，以及能跳到各项目 `TASKS.html` 的概览表：
 
-![cross-project dashboard](https://raw.githubusercontent.com/ZhuYw3927/dsh-ai-collab/main/docs/shots/dashboard.png)
+![跨项目看板](https://raw.githubusercontent.com/ZhuYw3927/dsh-ai-collab/main/docs/shots/dashboard.png)
 
-## Requirements
+## 环境要求
 
 | | |
 |---|---|
-| DeepSeek Harness | `0.2.1+` (tested on `0.2.2-rc.3`; the `dsh`/Cordis plugin API this bundle targets) |
-| Node.js | >= 20 (bundled Electron Node works) |
-| OS | **Windows 10/11 only** for now (scaffolding runs Windows PowerShell 5.1; the read-only tools are OS-independent, but macOS/Linux are not supported or tested) |
+| DeepSeek Harness | `0.2.1+`（在 `0.2.2-rc.3` 上测试；本插件面向的 `dsh`/Cordis 插件 API） |
+| Node.js | >= 20（Electron 内置的 Node 也可以） |
+| 操作系统 | 目前**仅 Windows 10/11**（脚手架依赖 Windows PowerShell 5.1；只读工具跨平台，但 macOS/Linux 未支持也未测试） |
 
-## Install
+## 安装
 
-**Option A — Creator mode (recommended)**
+**方式 A —— Creator 模式（推荐）**
 
 ```
 plugin_manager
   action: install_bundle
-  target: <absolute path to this package>
+  target: <本包绝对路径>
 ```
 
-**Option B — CLI**
+**方式 B —— 命令行**
 
 ```powershell
 dsh plugin --profile desktop add "F:\path\to\dsh-ai-collab"
-# then append "dsh-ai-collab" to dsh.profile.bundles in
+# 然后把 "dsh-ai-collab" 追加到 dsh.profile.bundles
 #   %USERPROFILE%\.dsh\profiles\desktop\package.json
 ```
 
-**Option C — local absolute path (legacy, not recommended)**
+**方式 C —— 本地绝对路径（旧方式，不推荐）**
 
-Older hosts accepted a raw absolute-path row in the profile patch. On current builds this
-does not mount reliably; use the bundle install above. The patch form is kept only for
-isolated debugging:
+旧版宿主接受在 profile 补丁里写一行绝对路径。当前版本下这种方式挂载不可靠，请用上面的 bundle 安装；补丁形式只为隔离调试保留：
 
-Add to `$DSH_HOME/profiles/desktop/cordis.patch.yml`:
+在 `$DSH_HOME/profiles/desktop/cordis.patch.yml` 中加入：
 
 ```yaml
 - insert:
@@ -83,323 +82,226 @@ Add to `$DSH_HOME/profiles/desktop/cordis.patch.yml`:
         autoInit: true
 ```
 
-Patch loading converts absolute paths to file URLs, so no pnpm install is needed. Remove the block to roll back.
+补丁加载会把绝对路径转成 file URL，因此不需要 pnpm install。删除这段即可回滚。
 
-Restart the app. The profile's sessions (the GUI uses `desktop`) then expose the tools below.
+重启应用。该 profile 的会话（GUI 使用 `desktop`）随后就能看到下面的工具。
 
-## Repository layout
+## 仓库结构
 
-| Path | Holds |
+| 路径 | 内容 |
 |---|---|
-| `Runtime/` | the plugin itself: `index.js`, `lib/`, `cordis.patch.yml`; `package.json#main` points here |
-| `Project/` | workspace scaffold: `install.ps1`, `ai-ensure.ps1`, `ai-init.ps1`, `AGENTS*.template.md`, `placeholders.sample.json`, `template/` |
-| `docs/` | documents and screenshots: `DESIGN.md` (design review), `DETAIL.md` (manual), `CHANGELOG.md`, `PUBLISH.md`, the Pages landing page, this file's images |
-| `locale/` · `icon.svg` | display metadata, referenced from `package.json#exports` |
-| `test/` · `scripts/` · `.github/` | tests, maintenance scripts, CI |
-| `.ai/` | this repository's own work log (created by `ai-ensure`; not shipped) |
+| `Runtime/` | 插件本体：`index.js`、`lib/`、`cordis.patch.yml`；`package.json#main` 指向这里 |
+| `Project/` | 工作区脚手架：`install.ps1`、`ai-ensure.ps1`、`ai-init.ps1`、`AGENTS*.template.md`、`placeholders.sample.json`、`template/` |
+| `docs/` | 文档与截图：`DESIGN.md`（设计评审）、`DETAIL.md`（使用手册）、`CHANGELOG.md`、`PUBLISH.md`、Pages 落地页、本文件的配图 |
+| `locale/` · `icon.svg` | 展示元数据，由 `package.json#exports` 引用 |
+| `test/` · `scripts/` · `.github/` | 测试、维护脚本、CI |
+| `.ai/` | 本仓库自己的工作日志（由 `ai-ensure` 生成；不随包发布） |
 
-`PKG_ROOT` in the plugin resolves the package root from `Runtime/index.js`, so the scaffold
-is always looked up as `Project/ai-ensure.ps1`.
+插件里的 `PKG_ROOT` 从 `Runtime/index.js` 解析包根，因此脚手架固定按 `Project/ai-ensure.ps1` 查找。
 
-## Plugin market
+## 插件市场
 
-Release and submission steps live in [docs/MARKET.md](docs/MARKET.md): npm publish, the
-awesome-dsh-plugin PR (the community market catalog), and an optional self-hosted format-1
-index generated by `scripts/make-market-index.mjs`.
+发布与提交流程见 [docs/MARKET.md](docs/MARKET.md)：npm 发布、awesome-dsh-plugin PR（社区市场目录），以及可选的、由 `scripts/make-market-index.mjs` 生成的自托管 format-1 索引。
 
-## Configuration
+## 配置
 
-`config` keys are read as-is (**no `Config` schema yet**, so values are not type-checked); all keys optional:
+`config` 的键按原样读取（**暂时没有 `Config` schema**，不做类型校验）；全部可选：
 
-| Key | Default | Meaning |
+| 键 | 默认 | 含义 |
 |---|---|---|
-| `autoInit` | `false` | On `session/created`, run `ai-ensure` in the session cwd unless it is a temp/system directory: scaffold `.ai/`, refresh `AGENTS.md` and the board |
-| `maxTail` | `10` | How many recent log records `ai_status` returns |
-| `initScript` | packaged `Project/ai-ensure.ps1` | Override the ensure script |
+| `autoInit` | `false` | 会话创建时，如果不是临时/系统目录，就在会话工作目录跑 `ai-ensure`：生成 `.ai/`、刷新 `AGENTS.md` 与看板 |
+| `maxTail` | `10` | `ai_status` 返回多少条最近日志 |
+| `initScript` | 包内 `Project/ai-ensure.ps1` | 覆盖 ensure 脚本 |
 
-## Tools
+## 工具
 
-| Tool | Does |
+| 工具 | 作用 |
 |---|---|
-| `ai_status` | Reads `.ai/status.json` + the last N log records (start a session here) |
-| `ai_log` | Appends one record to `.ai/log.jsonl`; rejects invalid enums, requires `issue` for `blocked`/`failed`; refreshes `status.json`, the sibling board, `TASKS.html` and `.ai/SESSION_BOOT.md`; `updates:"<old id>"` marks the previous record as superseded |
-| `ai_check` | Validates every record: required fields, enums, timezone, monotonic `ts`, unique `id`, length caps (`summary` ≤ 600, line ≤ 2000 chars); audits the §8 discipline list for drift |
-| `ai_board` | Read-only roll-up of sibling projects' `.ai/status.json` |
-| `ai_init` | Ensures the workspace: scaffold if missing, refresh stale `.ai/`/`AGENTS.md`, refresh stale board (idempotent) |
-| `ai_discipline` | Lists, adds, enables, disables and removes project disciplines; migrates/toggles the global discipline modules in `$DSH_HOME` |
-| `ai_handoff` | Reads or rewrites the cross-session handoff packet (`.ai/SESSION_BOOT.md`) and returns an inheritance prompt |
-| `ai_todo` | Maintains the manual items in `.ai/todos.json` (`list` / `add` / `done` / `update` / `remove`) and re-renders `TASKS.html`; the rendered list also derives items from the plan checklist, `status: todo` log records and `status.json` next steps |
+| `ai_status` | 读 `.ai/status.json` + 最近 N 条日志（开工第一步） |
+| `ai_log` | 向 `.ai/log.jsonl` 追加一条；枚举非法直接拒绝，`blocked`/`failed` 必须有 `issue`；同时刷新 `status.json`、同级看板、`TASKS.html` 与 `.ai/SESSION_BOOT.md`；`updates:"<旧 id>"` 标记旧记录被取代 |
+| `ai_check` | 校验每条记录：必填字段、枚举、时区、`ts` 单调、`id` 唯一、长度上限（`summary` ≤ 600、单行 ≤ 2000 字符）；并审计 §8 纪律清单是否漂移 |
+| `ai_board` | 只读汇总同级项目的 `.ai/status.json` |
+| `ai_init` | 确保工作区就绪：缺则生成、过期则刷新 `.ai/`/`AGENTS.md` 与看板（幂等） |
+| `ai_discipline` | 列出/新增/启用/停用/删除项目纪律；迁移与开关 `$DSH_HOME` 下的全局纪律模块 |
+| `ai_handoff` | 读取或重写跨会话交接包（`.ai/SESSION_BOOT.md`），并返回一段继承提示词 |
+| `ai_todo` | 维护 `.ai/todos.json` 里手工维护的待办（`list` / `add` / `done` / `update` / `remove`）并重渲染 `TASKS.html`；渲染结果还会从计划清单、`status: todo` 日志和 `status.json` 下一步中派生条目 |
 
-## What `ai_init` creates
+## `ai_init` 会生成什么
 
 ```
-<project root>
-├─ AGENTS.md              ← only visible file (facts + discipline pointer)
+<项目根>
+├─ AGENTS.md              ← 唯一可见文件（事实 + 纪律入口）
 └─ .ai\
-   ├─ llm.ps1, llm.cmd    ← CLI: status / tail / add / check / entries / archive / board / doctor
-   ├─ log.jsonl           ← append-only, UTF-8 no BOM, LF
-   ├─ status.json         ← current state (overwritten, `rev` increments)
-   ├─ SESSION_BOOT.md     ← cross-session handoff packet (regenerated on demand)
-   ├─ disciplines\        ← project discipline registry + rules\*.md
+   ├─ llm.ps1, llm.cmd    ← 命令行：status / tail / add / check / entries / archive / board / doctor
+   ├─ log.jsonl           ← 只追加，UTF-8 无 BOM，LF
+   ├─ status.json         ← 当前状态（覆盖式，`rev` 自增）
+   ├─ SESSION_BOOT.md     ← 跨会话交接包（按需重新生成）
+   ├─ disciplines\        ← 项目纪律注册表 + rules\*.md
    ├─ LOG_FORMAT.md, SECURITY.md, schema\log.schema.json
-   ├─ changelog\          ← version-level docs + patch engine
-   ├─ todos.json          ← task list (todo / doing / done)
-   ├─ plan.json, PLAN.md  ← execution plan, checklist, risk responses
-   ├─ TASKS.md            ← task list + work log (markdown archive)
-   ├─ entries\            ← forwarding-file masters (publish on demand)
+   ├─ changelog\          ← 版本级文档 + 补丁引擎
+   ├─ todos.json          ← 待办清单（todo / doing / done）
+   ├─ plan.json, PLAN.md  ← 执行计划、检查清单、风险应对
+   ├─ TASKS.md            ← 任务清单 + 工作日志（markdown 归档）
+   ├─ entries\            ← 转发文件母版（按需发布）
    └─ _archive\
 ```
 
-Record shape (one JSON object per line):
+记录格式（一行一个 JSON 对象）：
 
 ```json
 {"id":"...","ts":"2026-11-04T17:10:00+08:00","tool":"claude-code","actor":"ai",
- "action":"fix","status":"ok","summary":"what changed + result",
+ "action":"fix","status":"ok","summary":"改了什么 + 结果",
  "files_modified":["src/a.c"],"verification":"rebuild 0/0, Code=78106"}
 ```
 
-`status` ∈ `ok|partial|blocked|todo|failed`; `action` ∈ `task_start|task_done|fix|diagnosis|build|commit|doc|review|rollback|correction|maintenance|handoff`.
+`status` ∈ `ok|partial|blocked|todo|failed`；`action` ∈ `task_start|task_done|fix|diagnosis|build|commit|doc|review|rollback|correction|maintenance|handoff`。
 
-Status changed later? Append a new record with `updates:"<old id>"`; the old line stays in the log, while `TASKS.md` / `TASKS.html` show only the newest state of the chain.
+之后状态变了？追加一条带 `updates:"<旧 id>"` 的记录即可：旧行保留在日志里，而 `TASKS.md` / `TASKS.html` 只显示这条链最新的状态。
 
-## Updating (after install)
+## 升级（安装之后）
 
-The bundle is an npm package mounted into a profile. The Host loads it at boot and ships no HMR/watcher, so **code changes take effect only after a restart**.
+bundle 是挂载进 profile 的 npm 包。宿主只在启动时加载，没有 HMR/watch，因此**代码改动必须重启才生效**。
 
-1. Bump `version` in `package.json` (e.g. `0.2.0` → `0.2.1`) so you can tell what is live.
-2. Reinstall from the same path (or a new version): `dsh plugin --profile desktop add "F:\path\to\dsh-ai-collab"`, or run Creator-mode `install_bundle` again.
-3. Restart the app. Every session in that profile then uses the new code on its next turn.
-4. Existing projects keep their own copied `.ai/` files. The next `ai-ensure` (or an `ai_init` tool call) sees a changed framework hash and refreshes `.ai/` + `AGENTS.md` automatically; projects you never revisit stay on the old copy until then.
-5. Global `$DSH_HOME/AGENTS.md` is independent of this bundle: editing it applies to the next request immediately, with no restart.
+1. 先改 `package.json` 的 `version`（例如 `0.2.0` → `0.2.1`），便于确认线上到底是哪一版。
+2. 从同一路径（或新版本路径）重新安装：`dsh plugin --profile desktop add "F:\path\to\dsh-ai-collab"`，或在 Creator 模式再跑一次 `install_bundle`。
+3. 重启应用。该 profile 的每个会话下一轮就会用新代码。
+4. 已有项目保留各自复制出来的 `.ai/` 文件。下一次 `ai-ensure`（或调用 `ai_init`）发现框架 hash 变了，会自动刷新 `.ai/` 与 `AGENTS.md`；没再打开过的项目则停留在旧副本。
+5. 全局 `$DSH_HOME/AGENTS.md` 与本 bundle 无关：改完后下一个请求立即生效，无需重启。
 
-## Verifying an install
+## 验证安装
 
-Two append-only files under `$DSH_HOME/logs` record what actually happened at boot:
+`$DSH_HOME/logs` 下有两个只追加的文件，记录启动时实际发生了什么：
 
 ```powershell
 Get-Content "$DSH_HOME\logs\ai-collab-boot.log" -Tail 3     # version=… autoInit=… home=env|homedir
 Get-Content "$DSH_HOME\logs\ai-collab-tools.log" -Tail 3   # tools=ai_status,… spec=file:///…/app.asar/…
 ```
 
-- A fresh boot line means `apply()` ran in this process.
-- A `tools=` line means all eight tools registered; `spec` shows where `@deepseek-ai/dsh-tools` was loaded from.
-- `load-failed` / `register-failed` lines carry the exact resolution errors.
+- 出现新的 boot 行，说明 `apply()` 在本进程跑过。
+- 出现 `tools=` 行，说明八个工具都注册成功；`spec` 显示 `@deepseek-ai/dsh-tools` 从哪里加载。
+- `load-failed` / `register-failed` 行会带上具体的解析错误。
 
-The plugin is mounted from outside `app.asar` (a `link:`/absolute path), so the bare `@deepseek-ai/dsh-tools` specifier is not resolvable; it is loaded from the host's real `app.asar` path instead (see `asarRoots()` in `index.js`). `DSH_HOME` is read from the host environment and may be absent when the app is launched from Explorer — the plugin then falls back to `~/.dsh` (`home=homedir`).
+插件是从 `app.asar` 之外挂载的（`link:`/绝对路径），因此裸的 `@deepseek-ai/dsh-tools` 说明符解析不到；它改为从宿主真实的 `app.asar` 路径加载（见 `index.js` 的 `asarRoots()`）。`DSH_HOME` 从宿主环境读取，从资源管理器启动应用时可能不存在 —— 这时插件回退到 `~/.dsh`（`home=homedir`）。
 
-## `AGENTS.md` zones: generated vs project-owned
+## `AGENTS.md` 的两个区：自动生成 vs 项目自有
 
-`AGENTS.md` is split into two marked zones:
+`AGENTS.md` 被分成两个带标记的区：
 
 ```
-<!-- dsh-ai-collab:generated:start -->   … template maintened (routing, permissions, commands) …
+<!-- dsh-ai-collab:generated:start -->   … 模板维护（路由、权限、命令） …
 <!-- dsh-ai-collab:generated:end -->
 
-<!-- dsh-ai-collab:user:start -->        … project facts, sampling data, analysis methods, decisions …
+<!-- dsh-ai-collab:user:start -->        … 项目事实、采样数据、分析方法、决策 …
 <!-- dsh-ai-collab:user:end -->
 ```
 
-- `ai_log` (and `ai_init`/`ai-ensure`) refresh the task list (root `TASKS.html`, markdown archive `.ai/TASKS.md`) whenever the workspace has `.ai/tasks-enabled`.
-- Re-render replaces **only** the generated zone. The user zone (and anything outside both zones) is preserved **byte-for-byte**; `placeholders.json`, `log.jsonl` and `status.json` are never touched.
-- A file **without** the zone markers is treated as project-owned and is never rewritten; the rendered reference goes to `.ai/AGENTS.generated.md`. This includes legacy single-line-marker files, which are frozen.
-- Explicit migration only:
-  - `-ForceAgents` — rebuild the generated zone and move the whole old file into the user zone (nothing deleted);
-  - `-ResetAgents` — discard old content and write the template (destructive, explicit; the old file is backed up to `.ai/backups/` first).
+- 只要工作区有 `.ai/tasks-enabled`，`ai_log`（以及 `ai_init`/`ai-ensure`）就会刷新任务清单（根 `TASKS.html`、markdown 归档 `.ai/TASKS.md`）。
+- 重渲染**只替换自动生成区**。项目自有区（以及两个区之外的内容）**逐字节保留**；`placeholders.json`、`log.jsonl`、`status.json` 永远不会被改动。
+- **没有**分区标记的文件视为项目自有，永远不会被改写；渲染出的参考版本写到 `.ai/AGENTS.generated.md`。旧式单行标记文件同样被冻结。
+- 只支持显式迁移：
+  - `-ForceAgents` —— 重建自动生成区，并把整个旧文件内容搬进项目自有区（不删内容）；
+  - `-ResetAgents` —— 丢弃旧内容、写入模板（破坏性，需显式执行；旧文件先备份到 `.ai/backups/`）。
 
-## Disciplines: global modules and project rules
+## 纪律：全局模块与项目规则
 
-### Global (`$DSH_HOME`)
+### 全局（`$DSH_HOME`）
 
-- `$DSH_HOME/AGENTS.md` stays the file DSH injects into every session. `ai_discipline` with
-  `action:"global-migrate"` splits it into `$DSH_HOME/disciplines/g0.md … gN.md` plus
-  `$DSH_HOME/disciplines/disciplines.json`, then rewrites `AGENTS.md` as **one marker line + the
-  original text, byte-for-byte**. Nothing is deleted; a timestamped copy is written first.
-- `global-list` / `global-enable` / `global-disable` / `global-add` / `global-remove` manage the
-  modules. Every change re-renders `AGENTS.md` from the enabled modules only.
-- Disabling a global module is real: the text disappears from the injected file. It cannot be
-  overridden per project, because DSH injects the global file unconditionally.
+- `$DSH_HOME/AGENTS.md` 仍是 DSH 注入每个会话的那个文件。`ai_discipline` 的
+  `action:"global-migrate"` 会把它拆成 `$DSH_HOME/disciplines/g0.md … gN.md` 加
+  `$DSH_HOME/disciplines/disciplines.json`，然后把 `AGENTS.md` 重写成**一行标记 + 原文，逐字节一致**。
+  不会删除任何内容；动手前先写一份带时间戳的副本。
+- `global-list` / `global-enable` / `global-disable` / `global-add` / `global-remove` 管理这些模块。
+  每次变更都会只用已启用的模块重渲染 `AGENTS.md`。
+- 停用全局模块是真实生效的：文本从注入文件里消失。它不能按项目覆盖，因为 DSH 无条件注入全局文件。
 
-### Project (`.ai/disciplines/`)
+### 项目（`.ai/disciplines/`）
 
-- Registry: `.ai/disciplines/disciplines.json`; rule bodies: `.ai/disciplines/rules/<id>.md`.
-- `ai_discipline action:"add" | "enable" | "disable" | "remove"` edits the registry and re-renders
-  the workspace. Section **§8** of `AGENTS.md` (generated zone) lists every global module (G0…,
-  read-only) and every project rule (P-…). The body of each **enabled** project rule is inlined
-  into §8, so it is part of the prompt of the project; a disabled rule keeps only its table row.
-- `ai_check` audits §8 against the registry and reports drift: an enabled rule whose body is
-  missing, a disabled rule still inlined, or a registry that cannot be read.
-- Raw format is intentionally plain: any human can edit the registry or the rule files; the next
-  `ai-ensure` / `Project/install.ps1` render will pick them up.
+- 注册表：`.ai/disciplines/disciplines.json`；规则正文：`.ai/disciplines/rules/<id>.md`。
+- `ai_discipline action:"add" | "enable" | "disable" | "remove"` 修改注册表并重渲染工作区。
+  `AGENTS.md` 的 **§8**（自动生成区）列出所有全局模块（G0…，只读）和所有项目规则（P-…）。
+  每条**已启用**项目规则的正文会内联进 §8，从而进入该项目的提示词；停用的规则只保留表格行。
+- `ai_check` 会对照注册表审计 §8 并报告漂移：已启用却没内联、已停用却还内联、注册表读不出来。
+- 原始格式刻意保持朴素：任何人可以直接编辑注册表或规则文件，下一次 `ai-ensure` / `Project/install.ps1` 渲染就会生效。
 
-## Safety
+## 安全
 
-- The log is **append-only**; corrections are new records (`action:"correction"`), never edits.
-- `autoInit` writes **only** into project-like working directories, never into `%TEMP%` or read-only trees.
-- No credentials expected in the log; a `SECURITY.md` in `.ai/` describes where secrets go (`.ai/private/`).
-- The scaffold is a normal PowerShell script you can read: `Project/ai-init.ps1` → `Project/install.ps1` → `Project/template/.ai/`.
-- **Task lists are rendered inside the plugin** (`lib/tasks.js`); the plugin never executes a
-  workspace-provided `.ai/llm.ps1`, so cloning a hostile repository and logging cannot run its code.
+- 日志**只追加**；更正也是新记录（`action:"correction"`），永不改写。
+- `autoInit` **只**写项目型工作目录，绝不写 `%TEMP%` 或只读目录。
+- 日志里不应出现凭据；`.ai/` 下的 `SECURITY.md` 说明敏感值该放哪（`.ai/private/`）。
+- 脚手架就是普通的 PowerShell 脚本，可以自己读：`Project/ai-init.ps1` → `Project/install.ps1` → `Project/template/.ai/`。
+- **任务清单在插件内部渲染**（`lib/tasks.js`）；插件从不执行工作区自带的 `.ai/llm.ps1`，因此克隆一个恶意仓库再写日志，不会执行它的代码。
 
-## Concurrency and file protection
+## 并发与文件保护
 
-- `lib/atomic.js` writes to a same-directory temp file, `fsync`s and renames (retries on
-  `EPERM`/`EBUSY`/`EACCES`), so a reader never sees a half-written `status.json`, `TASKS.html` or
-  `SESSION_BOOT.md`.
-- `lib/lock.js` is a cross-process lock (`openSync(path, 'wx')`), stale after 30 s, 15 s timeout.
-  `ai_log` holds `.ai/.log.lock` across the append **and** the status update; `status.json`
-  carries a `rev` that increments on each write.
-- `TASKS.html` / `.ai/TASKS.md` refresh holds `.ai/.tasks.lock`; `SESSION_BOOT.md` is written atomically.
-- `Project/template/.ai/llm.ps1` mirrors this in PowerShell: `Write-TextAtomic` (temp + `File.Replace`),
-  `Enter-ProjectLock` / `Exit-ProjectLock` around `add`, `tasks`, `board` and `archive`; `archive`
-  aborts if the log grew while it was copying.
-- `Project/install.ps1` writes `AGENTS.md` atomically and backs it up to
-  `.ai/backups/AGENTS.<stamp>.md` (last 10) before any change.
-- Boundaries: this is **cooperative** locking between this plugin and `.ai/llm.cmd`, not an
-  OS-level guarantee. Editors that ignore the lock can still race. `initScript` is trusted
-  configuration — never point it at untrusted code.
+- `lib/atomic.js` 先写同目录临时文件、`fsync`、再 rename（遇 `EPERM`/`EBUSY`/`EACCES` 重试），读者不会看到写了一半的 `status.json`、`TASKS.html` 或 `SESSION_BOOT.md`。
+- `lib/lock.js` 是跨进程锁（`openSync(path, 'wx')`），30 秒视为陈旧，15 秒超时。
+  `ai_log` 在追加**和**状态更新期间持有 `.ai/.log.lock`；`status.json` 带一个每次写入自增的 `rev`。
+- 刷新 `TASKS.html` / `.ai/TASKS.md` 时持有 `.ai/.tasks.lock`；`SESSION_BOOT.md` 原子写入。
+- `Project/template/.ai/llm.ps1` 在 PowerShell 侧做了对应实现：`Write-TextAtomic`（临时文件 + `File.Replace`），`add`、`tasks`、`board`、`archive` 外包 `Enter-ProjectLock` / `Exit-ProjectLock`；`archive` 发现复制期间日志增长就会中止。
+- `Project/install.ps1` 原子写 `AGENTS.md`，任何改动前先备份到 `.ai/backups/AGENTS.<stamp>.md`（保留最近 10 份）。
+- 边界：这是本插件与 `.ai/llm.cmd` 之间的**协作式**锁，不是操作系统级保证。无视锁的编辑器仍可能竞争。`initScript` 属于可信配置 —— 永远不要指向不可信代码。
 
-## Uninstall
+## 卸载
 
-1. Remove `dsh-ai-collab` from `dsh.profile.bundles` (or set `enabled: false` on its row) and restart.
-2. Optionally delete the package from the profile (`dsh plugin --profile desktop remove dsh-ai-collab`).
-3. Per-project `.ai/` folders are plain files; delete at will.
+1. 从 `dsh.profile.bundles` 中移除 `dsh-ai-collab`（或把该行设成 `enabled: false`），然后重启。
+2. 可选：从 profile 里删掉包（`dsh plugin --profile desktop remove dsh-ai-collab`）。
+3. 各项目的 `.ai/` 都是普通文件，随时可删。
 
-## Global discipline (user level)
+## 全局纪律（用户级）
 
-The bundle ships tools and workspace scaffolding, not a user-level instruction file. Two ways to
-get the mandatory "step 0" behaviour in every session:
+本 bundle 提供的是工具与工作区脚手架，不是一个用户级指令文件。想在每个会话都获得强制的“第 0 步”行为，有两条路：
 
-- **Fresh machine**: copy [`Project/AGENTS.global.template.md`](Project/AGENTS.global.template.md) to
-  `$DSH_HOME/AGENTS.md`.
-- **Existing `AGENTS.md`**: call `ai_discipline` with `action:"global-migrate"`. It backs up the
-  file, splits it into `$DSH_HOME/disciplines/gN.md` + `disciplines.json`, and rewrites
-  `AGENTS.md` as a single marker plus the original text (byte-for-byte). Then use
-  `global-disable` / `global-enable` to switch individual sections off or on.
+- **新机器**：把 [`Project/AGENTS.global.template.md`](Project/AGENTS.global.template.md) 复制为 `$DSH_HOME/AGENTS.md`。
+- **已有 `AGENTS.md`**：调用 `ai_discipline` 的 `action:"global-migrate"`。它会先备份文件，拆成 `$DSH_HOME/disciplines/gN.md` + `disciplines.json`，再把 `AGENTS.md` 重写成“一行标记 + 原文（逐字节一致）”。之后用 `global-disable` / `global-enable` 逐个开关小节。
 
-## Release notes
+## 更新日志
 
-### What's new in 0.8.1
+### 0.8.2 新增
 
-- **Repository archived.** `Runtime/` holds the plugin (`index.js`, `lib/`,
-  `cordis.patch.yml`), `Project/` the workspace scaffold (`install.ps1`, `ai-ensure.ps1`,
-  `ai-init.ps1`, templates), `docs/` the documents and screenshots. `package.json`
-  (`main` / `exports` / files) follows; `PKG_ROOT` resolves the package root from `Runtime/`.
-- **Review hardening.** 0.8.0 review fixes (`docs/FIXES-0.8.1.md`): workspace confinement for
-  every `root` parameter, owner-checked lock release, path-escape rejection in `apply_patches`,
-  strict sensitive-value guard on both back ends, validated `initScript`, spawn timeout.
-  The 0.8.1 re-review added the lock fix N1 (never delete a lock you do not own), marker
-  creation on adoption, and parity for `rev` / sensitive checks.
-- **Encoding fixed.** Every `.ps1` carries a UTF-8 BOM and `npm run check` enforces it:
-  PowerShell 5.1 on a zh-CN host decodes BOM-less scripts with code page 936, which garbled
-  Chinese output and could break the parser.
-- Tests: **59**.
+- **详情页改为中文。** 插件详情页直接渲染本 README，因此把本文件改写为中文；原英文版保留为 [`README.en.md`](README.en.md)，两个文件顶部可互相切换。
+- **本仓库的协作层入库。** 仅限本仓库，`AGENTS.md` §8 增加项目纪律 P-git-backup-logs：`.ai/log.jsonl`、`status.json`、`TASKS.md`、`plan.json`、`todos.json`、`placeholders.json`、`disciplines/` 与根 `AGENTS.md`、`TASKS.html` 随 git 备份；`.ai/_archive/`、`.ai/tmp/`、`.ai/private/` 与框架生成物仍不入库。其余工作区没有授权仍禁止入库。
+- 测试：**59**（不变）。
 
-### What's new in 0.8.0
+### 0.8.1 新增
 
-- **Real to-dos, not just history.** `.ai/todos.json` plus the `ai_todo` tool (and
-  `.ai/llm.cmd todo`) maintain manual items with `todo` / `doing` / `done`. At render time the
-  list also derives entries from the plan checklist, `status: todo` log records and
-  `status.json` next steps, so finishing the related work in the log updates the list without
-  editing it by hand.
-- **Log limits relaxed.** A single `summary` may now be 200 words / **600 characters**
-  (was 200), and one record may be **2000 characters** (was 1500) — tool, `llm.ps1`,
-  `schema/log.schema.json` and `LOG_FORMAT.md` agree.
-- **Stale states collapse.** Append a record with `updates:"<old id>"`; the task list shows
-  only the newest state of that chain while the log keeps every line (append-only rule intact).
-- **Detail page reads the README.** With no `meta.detail`, the marketplace/detail view falls
-  back to this file, which is now ordered as a product page (capabilities → screenshots →
-  install → tools → release notes).
-- Tests: **54**.
+- **仓库归档。** `Runtime/` 放插件（`index.js`、`lib/`、`cordis.patch.yml`），`Project/` 放工作区脚手架（`install.ps1`、`ai-ensure.ps1`、`ai-init.ps1`、模板），`docs/` 放文档与截图。`package.json`（`main` / `exports` / files）同步；`PKG_ROOT` 从 `Runtime/` 解析包根。
+- **审查加固。** 0.8.0 审查修复（`docs/FIXES-0.8.1.md`）：所有 `root` 参数限定工作区、锁释放校验持有者、`apply_patches` 拒绝路径越界、两个后端都严格拦截敏感值、`initScript` 校验、spawn 超时。0.8.1 复审又补了 N1（不属于自己的锁绝不删除）、接入时创建标记、`rev` / 敏感检查对齐。
+- **编码修复。** 所有 `.ps1` 带 UTF-8 BOM，`npm run check` 强制校验：中文 Windows 上 PowerShell 5.1 会按 936 代码页解码无 BOM 脚本，导致中文乱码甚至解析失败。
+- 测试：**59**。
 
-### What's new in 0.7.2
+### 0.8.0 新增
 
-- **The rendered pages now match the introduction page.** `TASKS.html` uses the dark single-page
-  design: hero, four counters, plan / checklist / risk panels and a work-log table with tags,
-  filter chips, `/` search and copy-on-click record ids.
-- **Responsive by construction.** Wide windows get the table; below 1040 px the same rows become
-  cards that keep every column label, so a task list is readable on a phone.
-- **`dashboard.html` follows the same system** — projects / records / blocking counters, a
-  current-blockers list, a per-project trend and an overview table linking to each project's
-  `TASKS.html`.
-- **No false blockers.** Placeholder values such as `无` / `—` are ignored instead of counted.
-- Tests: **41** (unchanged count; renderer and layout update).
+- **真正的待办，而不只是历史。** `.ai/todos.json` 加 `ai_todo` 工具（以及 `.ai/llm.cmd todo`）维护 `todo` / `doing` / `done` 的手工条目。渲染时还会从计划清单、`status: todo` 日志记录和 `status.json` 下一步派生条目，日志里完成相关工作后清单会自动更新，不必手改。
+- **日志上限放宽。** 单条 `summary` 放宽到 200 词 / **600 字符**（原 200），单条记录 **2000 字符**（原 1500）—— 工具、`llm.ps1`、`schema/log.schema.json` 与 `LOG_FORMAT.md` 保持一致。
+- **陈旧状态折叠。** 追加带 `updates:"<旧 id>"` 的记录后，任务清单只显示该链最新状态，日志仍保留每一行（只追加规则不变）。
+- **详情页读取 README。** 未设 `meta.detail` 时，市场/详情页回退到本文件；本文件按产品页顺序组织（能力 → 截图 → 安装 → 工具 → 更新日志）。
+- 测试：**54**。
 
-### What's new in 0.7.1
+更早的版本（0.7.x / 0.6.0）见 [docs/CHANGELOG.md](docs/CHANGELOG.md)。
 
-- **The store page now opens with a real screenshot.** The README starts with a capture of the
-  visual introduction page, and the plugin detail page renders this README directly (meta.detail
-  removed from both locales), so the screenshot, feature notes and limitations live in one place.
-- **One typeface.** The visual introduction page now uses a single sans-serif stack for copy and
-  headings; only code and counters stay monospace.
-- **No machine paths in public docs.** Example commands and links refer to `<workspace-parent>` /
-  `$env:DSH_HOME` instead of a local drive layout.
-- Tests: **41** (unchanged; docs and packaging release).
-
-### What's new in 0.7.0
-
-- **Clean project root.** The root now only holds what a human reads: `AGENTS.md` plus the rendered
-  HTML pages (`TASKS.html`). The markdown task list moved to `.ai/TASKS.md`; docs, scripts, release
-  artifacts and market clones live under `.ai/docs`, `.ai/scripts`, `.ai/dist` and `.ai/market`.
-- **HTML views regenerate themselves.** `ai_status`, `ai_log`, `ai_board`, `ai_plan` and `ai_init`
-  refresh `TASKS.html`, `.ai/PLAN.md` and `..\.ai\dashboard.html`; a global `session/event` hook
-  (8 s throttle per project) also covers **resumed** sessions, so a restart or a fresh plugin
-  install no longer needs a manual `ai_log` before the pages appear.
-- **Existing workspaces migrate on the next `ai-ensure` / `ai_init`**: a root `TASKS.md` is moved
-  into `.ai/` and re-rendered, so nothing is lost and the root stays clean.
-- Tests: **41** (2 new for artifact sync; all 39 existing tests pass).
-
-### What's new in 0.6.0
-
-- **Plan & task management.** The new `ai_plan` tool (`show`/`set`/`done`) stores a structured plan
-  in `.ai/plan.json`: goals, checklists (with done/undone toggles), and risks (each with a
-  severity badge, a mitigation, and an active/resolved flag). Active risks are auto-merged into
-  `status.json` → `blockers` so they surface in every status readout.
-- **`TASKS.md` is now three-section** (plan → checklist → risks → log) and also rendered as
-  **`TASKS.html`**, a self-contained page with status badges and risk colour coding (since 0.7.2
-  it shares the dark visual system of the introduction page and switches to cards on narrow
-  screens). The `.ai/tasks-enabled` marker is the only switch: `install.ps1` creates it once
-  when adopting a project (`ai-ensure` keeps it for the DSH default workspace), and the plugin
-  never creates it on its own. Delete the file to stop rendering entirely.
-- **Cross-project dashboard**: `<workspace-parent>\.ai\dashboard.html` is generated after every
-  `ai_log` and `ai_init`. It scans all sibling projects, highlights rows with active blockers in
-  red, and renders a sparkline bar of recent record counts per project.
-- **Workspace layout cleaned**: root directory reduced to `AGENTS.md` + `TASKS.md` +
-  `dsh-ai-collab.html`; everything else now lives under `.ai/docs/`, `.ai/scripts/`,
-  `.ai/dist/` or `.ai/market/`. A stray `dsh-ai-collab-0.4.3.zip` was deleted.
-- Tests: **39** (14 new for plan, checklist, risk merging and HTML rendering; all 25 old tests pass).
-
-## Development
+## 开发
 
 ```powershell
-npm run check     # node --check index.js + lib/*.js
-npm test          # 39 tests: tool contract, config, task rendering, AGENTS.md preservation, atomic/lock/discipline/handoff/plan
+npm run check     # node --check Runtime/index.js + Runtime/lib/*.js，并校验 .ps1 的 BOM
+npm test          # 59 个用例：工具契约、配置、任务渲染、AGENTS.md 保留、原子写/锁/纪律/交接/计划
 npm pack --dry-run
 ```
 
-## Known limitations
+## 已知限制
 
-- Verified against the shipped `@deepseek-ai/dsh-tools` contract (`0.2.2`): parameters use the property-map DSL, `output.render` returns an array of content blocks, and the session workspace is resolved loosely through `ctx.get('workingDirectory', false)` with a `process.cwd()` fallback. Still run the preflight in your own DSH build if you modify these parts.
-- `ai_init` / `autoInit` are **Windows-only** (packaged PowerShell 5.1); the bundle is declared
-  `"os": ["win32"]` and macOS/Linux are not supported yet. On other platforms the scaffold tools
-  return `unsupported-platform` instead of failing silently.
-- Config values are normalised in-process (no schemastery `Config` yet); invalid values produce warnings in `$DSH_HOME/logs/ai-collab-config.log`.
-- A legacy `AGENTS.md` without zone markers is frozen by design; migrate explicitly with `-ForceAgents` or `-ResetAgents`.
-- Global discipline toggles rewrite `$DSH_HOME/AGENTS.md`. They only work after `global-migrate`
-  has produced the marker + `disciplines/` directory; `global-enable` of a missing module is
-  rejected. A global module cannot be disabled for one project only — DSH injects the file
-  unconditionally.
-- Section §8 of a project `AGENTS.md` is refreshed by `ai-ensure` / `Project/install.ps1`; a rule added
-  while no render runs appears after the next `ai_init`, `ai_discipline` change, or session start.
-- The locking is cooperative (plugin + `.ai/llm.cmd`); external editors are not blocked.
-- The forwarding files for Claude Code / Gemini CLI are only masters under `.ai/entries/`; publish them with `.ai\llm.cmd entries -Publish` when a tool needs auto-discovery.
-- Publishing is not automated yet — see `docs/PUBLISH.md`.
+- 已对照随包发布的 `@deepseek-ai/dsh-tools` 契约（`0.2.2`）验证：参数使用属性映射 DSL、`output.render` 返回内容块数组、会话工作区通过 `ctx.get('workingDirectory', false)` 宽松解析并以 `process.cwd()` 兜底。若你改这些部分，仍建议在自己的 DSH 构建里跑一遍自检。
+- `ai_init` / `autoInit` **仅 Windows**（依赖随系统带的 PowerShell 5.1）；bundle 声明 `"os": ["win32"]`，macOS/Linux 暂不支持。在其它平台上脚手架工具会返回 `unsupported-platform`，而不是静默失败。
+- 配置值只在进程内归一化（还没有 schemastery `Config`）；非法值会在 `$DSH_HOME/logs/ai-collab-config.log` 留下警告。
+- 没有分区标记的旧 `AGENTS.md` 按设计被冻结；需要迁移时显式用 `-ForceAgents` 或 `-ResetAgents`。
+- 全局纪律开关会重写 `$DSH_HOME/AGENTS.md`。只有在 `global-migrate` 生成标记 + `disciplines/` 目录后才可用；对不存在的模块执行 `global-enable` 会被拒绝。全局模块无法只对单个项目停用 —— DSH 无条件注入该文件。
+- 项目 `AGENTS.md` 的 §8 由 `ai-ensure` / `Project/install.ps1` 刷新；在没有触发渲染时新增的规则，要等下一次 `ai_init`、`ai_discipline` 变更或会话启动才出现。
+- 锁是协作式的（插件 + `.ai/llm.cmd`）；外部编辑器不会被阻止。
+- Claude Code / Gemini CLI 的转发文件只是 `.ai/entries/` 下的母版；需要自动发现时用 `.ai\llm.cmd entries -Publish` 发布。
+- 发布流程尚未自动化 —— 见 `docs/PUBLISH.md`。
 
-## License
+## 许可
 
-MIT — see [LICENSE](LICENSE). MIT permits commercial use.
+MIT —— 见 [LICENSE](LICENSE)。MIT 允许商用。
 
-- [Disclaimer](docs/DISCLAIMER.md) — the software is provided "AS IS", without warranty;
-  back up your workspace before use and review generated changes.
-- [Non-commercial request](docs/NONCOMMERCIAL-NOTICE.md) — the author asks you to prefer
-  non-commercial use. This is a request, **not** a license condition: MIT still grants
-  commercial rights, and the notice adds no restriction.
+- [免责声明](docs/DISCLAIMER.md) —— 软件按“原样”提供，不附带任何担保；使用前请备份工作区并审查生成的改动。
+- [非商业请求](docs/NONCOMMERCIAL-NOTICE.md) —— 作者请求优先用于非商业用途。这是**请求，不是许可条件**：MIT 仍然授予商业权利，该声明不增加任何限制。

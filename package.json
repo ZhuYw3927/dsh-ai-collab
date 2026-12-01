@@ -1,6 +1,6 @@
 {
   "name": "dsh-ai-collab",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "os": [
     "win32"
   ],
@@ -41,6 +41,7 @@
     "locale",
     "icon.svg",
     "README.md",
+    "README.en.md",
     "LICENSE"
   ],
   "dsh": {

@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.8.2 (2026-12-01)
+
+- Docs: the detail page intro is now Chinese. The DSH plugin detail page renders this
+  repository's `README.md`, so it was rewritten in Chinese (same product-page order:
+  capabilities, screenshots, install, tools, release notes); the English original is kept as
+  `README.en.md`, both files carry a `中文 | English` switch, and `README.en.md` is added to
+  `package.json#files`.
+- Docs: this repository now commits its collaboration layer. A project rule
+  (`P-git-backup-logs`, §8 of `AGENTS.md`) allows `.ai/log.jsonl`, `status.json`, `TASKS.md`,
+  `plan.json`, `todos.json`, `placeholders.json`, `disciplines/`, plus the root `AGENTS.md` and
+  `TASKS.html` into git (`.gitignore` whitelist). `.ai/_archive/`, `.ai/tmp/`, `.ai/private/`
+  and generated framework files (`llm.ps1`, `llm.cmd`, `entries/`, `schema/`) stay out. Other
+  workspaces still keep `.ai/` out of git unless explicitly allowed.
+- Docs: `docs/PUBLISH.md`, `docs/MARKET.md`, `docs/DETAIL.md` and the Pages landing page updated
+  for 0.8.2.
+- Tests: 59 (unchanged).
+
 ## 0.8.1 (2026-11-30)
 
 - Refactor: repository root archived. The plugin moved into `Runtime/` (`index.js`, `lib/`,

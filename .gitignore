@@ -9,3 +9,14 @@ market/
 .DS_Store
 Thumbs.db
 *.log
+
+# Collaboration layer of this repo: committed on purpose (see AGENTS.md ¡ì8 P-git-backup-logs)
+.ai/*
+!.ai/log.jsonl
+!.ai/status.json
+!.ai/TASKS.md
+!.ai/plan.json
+!.ai/todos.json
+!.ai/placeholders.json
+!.ai/disciplines/
+!.ai/disciplines/**
