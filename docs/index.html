@@ -1091,11 +1091,11 @@ dsh plugin --profile &lt;profile&gt; add "&lt;包绝对路径&gt;"</code></pre>
       <div class="rules">
         <div class="rule">
           <span class="rule-n">新</span>
-          <div><h3>仓库归档</h3><p>插件本体移入 <code>Runtime/</code>（<code>index.js</code>、<code>lib/</code>、<code>cordis.patch.yml</code>），工作区脚手架移入 <code>Project/</code>（<code>install.ps1</code>、<code>ai-ensure.ps1</code>、<code>ai-init.ps1</code> 与模板），文档与截图移入 <code>Docs/</code>；<code>package.json</code> 的 <code>main</code> / <code>exports</code> / <code>files</code> 同步，<code>PKG_ROOT</code> 从 <code>Runtime/</code> 解析。</p></div>
+          <div><h3>仓库归档</h3><p>插件本体移入 <code>Runtime/</code>（<code>index.js</code>、<code>lib/</code>、<code>cordis.patch.yml</code>），工作区脚手架移入 <code>Project/</code>（<code>install.ps1</code>、<code>ai-ensure.ps1</code>、<code>ai-init.ps1</code> 与模板），文档与截图移入 <code>docs/</code>；<code>package.json</code> 的 <code>main</code> / <code>exports</code> / <code>files</code> 同步，<code>PKG_ROOT</code> 从 <code>Runtime/</code> 解析。</p></div>
         </div>
         <div class="rule">
           <span class="rule-n">改</span>
-          <div><h3>两轮审查修复</h3><p>0.8.0 审查的 F1–F8 / S1–S9 与 0.8.1 复审的 N1–N7 全部处理：所有 <code>root</code> 参数限定在工作区内、锁释放校验持有者、<code>apply_patches</code> 拒绝越界路径、两个后端都拦疑似敏感值、<code>rev</code> 只接受数字、接入时创建任务清单标记。逐项清单见 <code>Docs/FIXES-0.8.1.md</code>。</p></div>
+          <div><h3>两轮审查修复</h3><p>0.8.0 审查的 F1–F8 / S1–S9 与 0.8.1 复审的 N1–N7 全部处理：所有 <code>root</code> 参数限定在工作区内、锁释放校验持有者、<code>apply_patches</code> 拒绝越界路径、两个后端都拦疑似敏感值、<code>rev</code> 只接受数字、接入时创建任务清单标记。逐项清单见 <code>docs/FIXES-0.8.1.md</code>。</p></div>
         </div>
         <div class="rule">
           <span class="rule-n">改</span>

@@ -37,7 +37,7 @@
   "files": [
     "Runtime",
     "Project",
-    "Docs",
+    "docs",
     "locale",
     "icon.svg",
     "README.md",

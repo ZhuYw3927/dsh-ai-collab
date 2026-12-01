@@ -5,17 +5,18 @@
 - Refactor: repository root archived. The plugin moved into `Runtime/` (`index.js`, `lib/`,
   `cordis.patch.yml`), the workspace scaffold into `Project/` (`install.ps1`, `ai-ensure.ps1`,
   `ai-init.ps1`, `AGENTS*.template.md`, `placeholders.sample.json`, `template/`), and the
-  documents into `Docs/` (`CHANGELOG.md`, `PUBLISH.md`, the previous `docs/` tree).
+  documents into `Docs/` (`CHANGELOG.md`, `PUBLISH.md`, the previous `docs/` tree); the
   `package.json` (`main`, `exports`, `dsh.bundle.patch`, `files`, `scripts`) follows the new
   layout, `PKG_ROOT` now resolves the package root from `Runtime/`, and the packaged
   `ai-ensure.ps1` is looked up as `Project/ai-ensure.ps1`. `locale/` and `icon.svg` stay at the
   root because they are resolved through `package.json#exports`.
-- Docs: README gained a "Repository layout" section; Pages source must be switched to `Docs/`.
-- Docs: `Docs/DESIGN.md` — review-oriented design document (goals, layered architecture, file
+- Docs: README gained a "Repository layout" section; Pages source must be switched to `Docs/`
+  (folded back into lowercase `docs/` in the layout follow-up commit, see below).
+- Docs: `docs/DESIGN.md` — review-oriented design document (goals, layered architecture, file
   protocol, tool semantics, lifecycle workflows, known limitations, review checklist, decision
   timeline), assembled from the 0.8.0 code, the test suite and the 2026-11-04…11-30 session
   history.
-- Fix (review 0.8.0, F1–F7 / S1–S9): see `Docs/FIXES-0.8.1.md` for the item-by-item ledger.
+- Fix (review 0.8.0, F1–F7 / S1–S9): see `docs/FIXES-0.8.1.md` for the item-by-item ledger.
   Highlights — workspace confinement for every `root` parameter (`allowOutsideWorkspace` is the
   explicit escape hatch), `apply_patches.ps1` rejects paths escaping the project root,
   `Backup-Agents` no longer swallows copy failures, the lock protocol gained stale takeover and
@@ -33,7 +34,10 @@
   (including the PowerShell text lock), `install.ps1` creates the `.ai/tasks-enabled` marker
   once on adoption, `ai-ensure.ps1` stopped passing `-Force`, PowerShell `llm.cmd add` gained
   the same strict sensitive-value guard as the JS tool, and `rev` accepts only JSON numbers.
-  See `Docs/FIXES-0.8.1.md` §6.
+  See `docs/FIXES-0.8.1.md` §6.
+- Layout: `Docs/` renamed back to `docs/` so GitHub Pages keeps working with its existing
+  `/docs` source; `package.json#files` follows. The npm 0.8.1 tarball still ships `Docs/`
+  (published before this rename) — content is identical, only the folder case differs.
 - Tests: **59** (new: id format, length/sensitive rejection, two-tier sensitive matching,
   two lock-ownership cases).
 

@@ -38,7 +38,7 @@
 | R7 | 跨项目看板汇总，但不写别人项目 | `..\.ai\board.md` + `dashboard.html`；只读各项目 `status.json` |
 | R8 | 计划、清单、风险、待办有结构化载体 | `plan.json` / `todos.json` / `PLAN.md` / `TASKS.md` / `TASKS.html` |
 | R9 | 跨会话交接有「接棒提示词」 | `SESSION_BOOT.md`，`ai_handoff read/write/inherit` |
-| R10 | 可分发：npm 包 + 插件市场 + 本地 link 安装 | `package.json files`、`Docs/MARKET.md`、Pages 介绍页 |
+| R10 | 可分发：npm 包 + 插件市场 + 本地 link 安装 | `package.json files`、`docs/MARKET.md`、Pages 介绍页 |
 
 ### 2.3 非目标（明确不做）
 
@@ -94,7 +94,7 @@
 |---|---|---|
 | `Runtime/` | 插件本体：`index.js`、`lib/`、`cordis.patch.yml` | `package.json#main` 指向此处；`PKG_ROOT` 由 `Runtime/index.js` 上溯一层 |
 | `Project/` | 脚手架：`install.ps1`、`ai-ensure.ps1`、`ai-init.ps1`、模板 | 六个脚本互相用 `$PSScriptRoot` 相对引用，必须同目录；插件按 `join(PKG_ROOT,'Project','ai-ensure.ps1')` 查找 |
-| `Docs/` | `README` 之外的文档、截图、Pages 页面 | 文档与代码分离，npm 包仍整体携带 |
+| `docs/` | `README` 之外的文档、截图、Pages 页面 | 文档与代码分离，npm 包仍整体携带 |
 | `locale/` `icon.svg` | 显示元数据 | 只能经 `package.json#exports` 解析，暂留根（风险见 §10） |
 | `test/` `scripts/` `.github/` | 测试、维护脚本、CI | 不进入运行时 |
 

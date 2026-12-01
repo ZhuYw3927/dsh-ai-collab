@@ -55,7 +55,7 @@ files that any tool can read: `AGENTS.md` for facts, `.ai/log.jsonl` for history
 | Change | Effect |
 |---|---|
 | Store page | The detail page renders `README.md` (screenshot + notes); `meta.detail` removed from `locale/en.json` / `locale/zh.json` |
-| Screenshot assets | `Docs/preview.png` (1600x1000) and `Docs/preview.svg` (640x300, self-contained) ship with the package |
+| Screenshot assets | `docs/preview.png` (1600x1000) and `docs/preview.svg` (640x300, self-contained) ship with the package |
 | Typography | The visual introduction uses one sans-serif stack for copy and headings; code and counters stay monospace |
 | Public docs | No machine paths: examples use `<workspace-parent>` and `$env:DSH_HOME` |
 ## What's new in 0.7.0
