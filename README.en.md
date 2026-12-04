@@ -97,8 +97,8 @@ Restart the app. The profile's sessions (the GUI uses `desktop`) then expose the
 | `docs/` | documents and screenshots shipped with the package: `DESIGN.md` (design review), `DETAIL.md` (manual), `CHANGELOG.md`, the Pages landing page, this file's images |
 | `locale/` · `icon.svg` | display metadata, referenced from `package.json#exports` |
 | `test/` · `scripts/` · `.github/` | tests, maintenance scripts, CI |
-| `worklog/` | internal work records (review ledgers, plans, architecture comparisons): sync repo only |
-| `.ai/` · `AGENTS.md` · `TASKS.html` | this repository's collaboration layer (log / status / disciplines): generated locally, backed up to `ZhuYw3927/dsh-github-sync`, never committed to the plugin repo nor shipped |
+| `worklog/` | internal work records (review ledgers, plans, architecture comparisons): local and external backup only |
+| `.ai/` · `AGENTS.md` · `TASKS.html` | this repository's collaboration layer (log / status / disciplines): generated locally and kept in an external backup, never committed to the plugin repo nor shipped |
 
 `PKG_ROOT` in the plugin resolves the package root from `Runtime/index.js`, so the scaffold
 is always looked up as `Project/ai-ensure.ps1`.
@@ -296,6 +296,17 @@ get the mandatory "step 0" behaviour in every session:
 
 ## Release notes
 
+### What's new in 0.9.2
+
+- **Tool count corrected.** Eight tools are registered (nine in 0.8.x, `ai_plan` removed in 0.9.0); earlier docs
+  said seven. All counts now read eight.
+
+- **Only the official repository is linked.** The README and docs no longer mention private backup
+  repositories; they are referred to as an external backup. A new project rule `P-release-sanitized`
+  requires every release and shipped artifact to stay free of machine-specific data.
+- **New task-list preview.** `docs/shots/tasks.png` now shows the regenerated `TASKS.html` (no plan
+  section, risk panel included).
+
 ### What's new in 0.9.1
 
 - **Fix:** the template `.ai/docs/rules-full.md` was silently ignored by the `.ai/` gitignore rule (a fresh
@@ -306,9 +317,9 @@ get the mandatory "step 0" behaviour in every session:
 
 - **`ai_plan` removed.** The 0.8.x `plan.json` / `PLAN.md` files and the plan/checklist/risk panels are
   gone: checklists are now plain `ai_todo` items, risks live in `.ai/todos.json` (version 2, `risk-add` /
-  `risk-done`), and active risks still merge into `status.json#blockers`. Eight tools became seven.
+  `risk-done`), and active risks still merge into `status.json#blockers`. Nine tools became eight.
 - **Leaner repository.** `.ai/`, the root `AGENTS.md`, `TASKS.html` and internal work notes are no longer
-  committed here; they are backed up to `ZhuYw3927/dsh-github-sync`. `docs/` keeps shipped docs only, so
+  committed here; they are kept in a local plus external backup. `docs/` keeps shipped docs only, so
   `npm pack` cannot leak the collaboration layer.
 - **History scrubbed.** The repository history was rewritten with `git filter-repo` to drop those internal
   paths and local path strings.

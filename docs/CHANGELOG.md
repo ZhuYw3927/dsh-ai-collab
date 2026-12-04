@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.2 (2026-12-04)
+
+- Docs: the detail page (README) and shipped docs no longer contain private backup-repository addresses;
+  they are described as an external backup. Added project rule P-release-sanitized (release/distribution
+  must not expose machine-specific or sensitive data without explicit permission).
+- Docs: docs/shots/tasks.png regenerated from the current TASKS.html (no plan section, risk panel).
+- Docs: tool counts corrected to eight (nine in 0.8.x; 0.9.0 removed `ai_plan`).
+- Meta: 0.9.0 was unpublished (its tarball leaked one machine-specific path example); use 0.9.1+.
+
 ## 0.9.1 (2026-12-04)
 
 - Fix: `Project/template/.ai/docs/rules-full.md` was untracked because `.gitignore` ignored every `.ai/`
@@ -16,7 +25,7 @@
 - 新增纪律迁移对照与同名市场插件的架构对比（内部工作记录，位于 `worklog/`，只进同步仓库）。
 - 测试 59 → 46 个（删除 14 个 plan 用例、新增 1 个风险用例；`ai_plan` 相关断言随工具移除）。
 - 仓库分层：`.ai/`、根 `AGENTS.md`、`TASKS.html` 与新增的 `worklog/`（审查清单、优化计划、架构对比）
-  不再提交进插件仓库，改为备份到 `ZhuYw3927/dsh-github-sync`；`docs/` 只保留随包发布的文档。
+  不再提交进插件仓库，改为在本地与外部备份中保留；`docs/` 只保留随包发布的文档。
 
 
 - Disciplines: split the factory global rules into two tiers. /AGENTS.md now

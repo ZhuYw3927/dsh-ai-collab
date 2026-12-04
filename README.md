@@ -94,8 +94,8 @@ dsh plugin --profile desktop add "F:\path\to\dsh-ai-collab"
 | `docs/` | 随包发布的文档与截图：`DESIGN.md`（设计评审）、`DETAIL.md`（使用手册）、`CHANGELOG.md`、Pages 落地页、本文件的配图 |
 | `locale/` · `icon.svg` | 展示元数据，由 `package.json#exports` 引用 |
 | `test/` · `scripts/` · `.github/` | 测试、维护脚本、CI |
-| `worklog/` | 内部工作记录（审查清单、优化计划、架构对比）：只进同步仓库，不进插件仓库 |
-| `.ai/` · `AGENTS.md` · `TASKS.html` | 本仓库的协作层（日志 / 状态 / 纪律）：本地生成，备份到 `ZhuYw3927/dsh-github-sync`，不进插件仓库、不随包发布 |
+| `worklog/` | 内部工作记录（审查清单、优化计划、架构对比）：只在本地与外部备份，不进插件仓库 |
+| `.ai/` · `AGENTS.md` · `TASKS.html` | 本仓库的协作层（日志 / 状态 / 纪律）：本地生成并做外部备份，不进插件仓库、不随包发布 |
 
 插件里的 `PKG_ROOT` 从 `Runtime/index.js` 解析包根，因此脚手架固定按 `Project/ai-ensure.ps1` 查找。
 
@@ -178,7 +178,7 @@ Get-Content "$DSH_HOME\logs\ai-collab-tools.log" -Tail 3   # tools=ai_status,…
 ```
 
 - 出现新的 boot 行，说明 `apply()` 在本进程跑过。
-- 出现 `tools=` 行，说明七个工具都注册成功；`spec` 显示 `@deepseek-ai/dsh-tools` 从哪里加载。
+- 出现 `tools=` 行，说明八个工具都注册成功；`spec` 显示 `@deepseek-ai/dsh-tools` 从哪里加载。
 - `load-failed` / `register-failed` 行会带上具体的解析错误。
 
 插件是从 `app.asar` 之外挂载的（`link:`/绝对路径），因此裸的 `@deepseek-ai/dsh-tools` 说明符解析不到；它改为从宿主真实的 `app.asar` 路径加载（见 `index.js` 的 `asarRoots()`）。`DSH_HOME` 从宿主环境读取，从资源管理器启动应用时可能不存在 —— 这时插件回退到 `~/.dsh`（`home=homedir`）。
@@ -269,6 +269,14 @@ Get-Content "$DSH_HOME\logs\ai-collab-tools.log" -Tail 3   # tools=ai_status,…
 
 ## 更新日志
 
+### 0.9.2 新增
+
+- **工具数更正。** 实际注册 8 个工具（0.8.x 为 9 个，0.9.0 移除 `ai_plan`），此前文档误写为 7，已统一修正为 8。
+
+- **详情页只保留官方仓库地址。** README 与文档里不再出现协作层备份仓库等私有仓库地址，
+  统一写成“外部备份”；并新增项目纪律 `P-release-sanitized`，约束后续发布与分发脱敏。
+- **任务清单预览图更新。** `docs/shots/tasks.png` 换成本轮之后的 `TASKS.html`（无计划段、含风险面板）。
+
 ### 0.9.1 新增
 
 - **修复：** 模板 `.ai/docs/rules-full.md` 之前被 `.gitignore` 的 `.ai/` 规则忽略而没进仓库（新克隆会缺手册），
@@ -278,9 +286,9 @@ Get-Content "$DSH_HOME\logs\ai-collab-tools.log" -Tail 3   # tools=ai_status,…
 
 - **移除 `ai_plan`。** 0.8.x 的 `plan.json`/`PLAN.md` 与“计划 / 检查清单 / 风险”三块面板一并删除：
   计划清单由 `ai_todo` 的待办承担，风险并入 `.ai/todos.json`（version 2，`risk-add` / `risk-done`），
-  active 风险仍自动合并进 `status.json` 的 `blockers`。工具数 8 → 7。
+  active 风险仍自动合并进 `status.json` 的 `blockers`。工具数 9 → 8。
 - **插件仓库瘦身。** `.ai/`、根 `AGENTS.md`、`TASKS.html` 与内部工作记录不再提交进本仓库，
-  改由同步仓库 `ZhuYw3927/dsh-github-sync` 备份；`docs/` 只保留随包发布的文档，
+  改由本地与外部备份保留；`docs/` 只保留随包发布的文档，
   `npm pack` 不会再带出协作层与工作记录。
 - **历史脱敏。** 仓库历史用 `git filter-repo` 重写，移除上述内部路径与本机路径字符串。
 - **测试 46 → 46。** 删除 14 个 plan 用例、新增 1 个风险用例，其余随工具移除同步调整。

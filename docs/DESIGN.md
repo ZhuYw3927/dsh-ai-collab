@@ -301,7 +301,7 @@ TASKS.html 的待办列表合并三个来源：手工 `todos.json`、`status: to
 | K5 | 目录耦合：看板依赖父目录 `.ai/` | 单仓独立项目无看板 | 设计如此 | 可接受；`ai_board` 只读不建 |
 | K6 | 渲染物频繁重写 | git 噪音、磁盘抖动 | 8 s 节流；`.ai/tasks-enabled` 标记是唯一开关：`install.ps1` 接入时创建一次（`ai-ensure` 为 default-workspace 维护），插件不创建 | 不需要时删标记文件即可停止渲染；仓库可把 `TASKS.html` 加入 `.gitignore` |
 | K7 | 中文参数乱码 / PS 脚本按 ANSI 解码 | 日志 summary 变乱码；严重时脚本无法解析 | `llm.cmd` 已 `chcp 65001`；所有 `.ps1` 强制 UTF-8 BOM 并由 `npm run check` 校验 | 长中文改用 `add -FromFile <utf8.json>`；编辑器禁用 "save without BOM" |
-| K8 | `.ai/` 默认不入库 | 换机/重装丢失本地历史 | 约定「不入库」 | 需要时用 dsh-github-sync 或显式提交 |
+| K8 | `.ai/` 默认不入库 | 换机/重装丢失本地历史 | 约定「不入库」 | 需要时用外部备份仓库或显式提交 |
 | K9 | locale/icon 只能经 exports 解析 | 归档时不敢移动 | 留根并在 CHANGELOG 说明 | 用 DSH 实机验证 exports 后并入 Runtime/ |
 
 ## 11. 审查清单（建议逐条确认）
