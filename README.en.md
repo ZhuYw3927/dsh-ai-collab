@@ -15,7 +15,7 @@ The point: any AI tool working in the repo (DSH, Claude Code, Cursor, Copilot, C
 
 > **Visual introduction (中文):** <https://ZhuYw3927.github.io/dsh-ai-collab/>
 
-> Status: **0.9.0, experimental**. Published on npm as [`dsh-ai-collab`](https://www.npmjs.com/package/dsh-ai-collab) and listed in the community plugin market — see [Known limitations](#known-limitations).
+> Status: **0.9.1, experimental**. Published on npm as [`dsh-ai-collab`](https://www.npmjs.com/package/dsh-ai-collab) and listed in the community plugin market — see [Known limitations](#known-limitations).
 
 ## What it does
 
@@ -295,6 +295,12 @@ get the mandatory "step 0" behaviour in every session:
   `global-disable` / `global-enable` to switch individual sections off or on.
 
 ## Release notes
+
+### What's new in 0.9.1
+
+- **Fix:** the template `.ai/docs/rules-full.md` was silently ignored by the `.ai/` gitignore rule (a fresh
+  clone lacked the manual); the rule now matches only the repository root `/.ai/`, and the file no longer
+  contains a machine-specific path example.
 
 ### What's new in 0.9.0
 

@@ -15,7 +15,7 @@
 
 > **可视化介绍：** <https://ZhuYw3927.github.io/dsh-ai-collab/>
 
-> 状态：**0.9.0，实验性**。已发布到 npm：[`dsh-ai-collab`](https://www.npmjs.com/package/dsh-ai-collab)，并收录在社区插件市场 —— 已知限制见[文末](#已知限制)。
+> 状态：**0.9.1，实验性**。已发布到 npm：[`dsh-ai-collab`](https://www.npmjs.com/package/dsh-ai-collab)，并收录在社区插件市场 —— 已知限制见[文末](#已知限制)。
 
 ## 它能做什么
 
@@ -268,6 +268,11 @@ Get-Content "$DSH_HOME\logs\ai-collab-tools.log" -Tail 3   # tools=ai_status,…
 - **已有 `AGENTS.md`**：调用 `ai_discipline` 的 `action:"global-migrate"`。它会先备份文件，拆成 `$DSH_HOME/disciplines/gN.md` + `disciplines.json`，再把 `AGENTS.md` 重写成“一行标记 + 原文（逐字节一致）”。之后用 `global-disable` / `global-enable` 逐个开关小节。
 
 ## 更新日志
+
+### 0.9.1 新增
+
+- **修复：** 模板 `.ai/docs/rules-full.md` 之前被 `.gitignore` 的 `.ai/` 规则忽略而没进仓库（新克隆会缺手册），
+  ignore 规则改为只匹配仓库根的 `/.ai/`；同时去掉该文件里的本机路径示例。
 
 ### 0.9.0 新增
 

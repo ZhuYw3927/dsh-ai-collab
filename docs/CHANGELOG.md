@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.1 (2026-12-04)
+
+- Fix: `Project/template/.ai/docs/rules-full.md` was untracked because `.gitignore` ignored every `.ai/`
+  directory; the rule is now `/.ai/` (repository root only), so the scaffold manual ships in the repository.
+  The file also dropped a machine-specific path example (shipped copies must stay generic).
+
 ## 0.9.0 (2026-12-04)
 
 - 移除 `ai_plan` 工具与 `.ai/plan.json` / `.ai/PLAN.md`：计划清单由 `ai_todo` 的待办承担，

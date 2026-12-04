@@ -11,7 +11,7 @@ Thumbs.db
 *.log
 
 # Collaboration layer (local only): backed up to ZhuYw3927/dsh-github-sync
-.ai/
+/.ai/
 /AGENTS.md
 /TASKS.html
 
