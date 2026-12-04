@@ -1001,7 +1001,7 @@ dsh plugin --profile &lt;profile&gt; add "&lt;包绝对路径&gt;"</code></pre>
         autoInit: true</code></pre>
         </div>
       </div>
-      <p class="note">安装后重启 DSH；profile 内所有会话都会出现 8 个工具。首次进入某个项目时，先调用 <code>ai_init</code>（或把 <code>autoInit</code> 设为 <code>true</code>）生成 <code>.ai/</code> 与 <code>AGENTS.md</code>，之后按下面的动作循环。若包只进了依赖、未进 <code>dsh.profile.bundles</code>，需要手动补一行。</p>
+      <p class="note">安装后重启 DSH；profile 内所有会话都会出现 7 个工具。首次进入某个项目时，先调用 <code>ai_init</code>（或把 <code>autoInit</code> 设为 <code>true</code>）生成 <code>.ai/</code> 与 <code>AGENTS.md</code>，之后按下面的动作循环。若包只进了依赖、未进 <code>dsh.profile.bundles</code>，需要手动补一行。</p>
 
       <div class="code-wrap">
         <pre class="code powershell"><code><span class="c"># 开工：同步并读状态（约 10 秒）</span>
@@ -1015,7 +1015,7 @@ dsh plugin --profile &lt;profile&gt; add "&lt;包绝对路径&gt;"</code></pre>
 &amp; .ai\llm.cmd check</code></pre>
       </div>
 
-      <div class="tools-chips" aria-label="九个原生工具">
+      <div class="tools-chips" aria-label="七个原生工具">
         <div class="toolchip"><b>ai_status</b><span>读状态与最近记录</span></div>
         <div class="toolchip"><b>ai_log</b><span>追加一条记录</span></div>
         <div class="toolchip"><b>ai_check</b><span>校验日志与状态</span></div>
@@ -1023,8 +1023,7 @@ dsh plugin --profile &lt;profile&gt; add "&lt;包绝对路径&gt;"</code></pre>
         <div class="toolchip"><b>ai_init</b><span>幂等接入工作区</span></div>
         <div class="toolchip"><b>ai_discipline</b><span>纪律清单与开关</span></div>
         <div class="toolchip"><b>ai_handoff</b><span>跨会话交接摘要</span></div>
-        <div class="toolchip"><b>ai_plan</b><span>执行计划 / 清单 / 风险</span></div>
-        <div class="toolchip"><b>ai_todo</b><span>待办清单增改删</span></div>
+        <div class="toolchip"><b>ai_todo</b><span>待办与风险增改删</span></div>
       </div>
 
       <h3 class="subhead">常用命令</h3>
@@ -1095,7 +1094,7 @@ dsh plugin --profile &lt;profile&gt; add "&lt;包绝对路径&gt;"</code></pre>
         </div>
         <div class="rule">
           <span class="rule-n">新</span>
-          <div><h3>本仓库协作层入库</h3><p>新增项目纪律 <code>P-git-backup-logs</code>：<code>.ai/log.jsonl</code>、<code>status.json</code>、<code>TASKS.md</code>、<code>plan.json</code>、<code>todos.json</code>、<code>placeholders.json</code>、<code>disciplines/</code> 与根 <code>AGENTS.md</code>、<code>TASKS.html</code> 随 git 备份；<code>.ai/_archive/</code>、<code>.ai/tmp/</code>、<code>.ai/private/</code> 与框架生成物仍不入库。其他工作区无授权仍禁止入库。</p></div>
+          <div><h3>本仓库协作层入库</h3><p>新增项目纪律 <code>P-git-backup-logs</code>：<code>.ai/log.jsonl</code>、<code>status.json</code>、<code>TASKS.md</code>、<code>todos.json</code>、<code>placeholders.json</code>、<code>disciplines/</code> 与根 <code>AGENTS.md</code>、<code>TASKS.html</code> 随 git 备份；<code>.ai/_archive/</code>、<code>.ai/tmp/</code>、<code>.ai/private/</code> 与框架生成物仍不入库。其他工作区无授权仍禁止入库。</p></div>
         </div>
         <div class="rule">
           <span class="rule-n">新</span>
@@ -1103,7 +1102,7 @@ dsh plugin --profile &lt;profile&gt; add "&lt;包绝对路径&gt;"</code></pre>
         </div>
         <div class="rule">
           <span class="rule-n">改</span>
-          <div><h3>两轮审查修复</h3><p>0.8.0 审查的 F1–F8 / S1–S9 与 0.8.1 复审的 N1–N7 全部处理：所有 <code>root</code> 参数限定在工作区内、锁释放校验持有者、<code>apply_patches</code> 拒绝越界路径、两个后端都拦疑似敏感值、<code>rev</code> 只接受数字、接入时创建任务清单标记。逐项清单见 <code>docs/FIXES-0.8.1.md</code>。</p></div>
+          <div><h3>两轮审查修复</h3><p>0.8.0 审查的 F1–F8 / S1–S9 与 0.8.1 复审的 N1–N7 全部处理：所有 <code>root</code> 参数限定在工作区内、锁释放校验持有者、<code>apply_patches</code> 拒绝越界路径、两个后端都拦疑似敏感值、<code>rev</code> 只接受数字、接入时创建任务清单标记。逐项清单见 <code>worklog/FIXES-0.8.1.md</code>。</p></div>
         </div>
         <div class="rule">
           <span class="rule-n">改</span>

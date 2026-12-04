@@ -30,8 +30,7 @@ import {
   renderGlobalFile, renderProjectSection, setGlobalEnabled, ID_RE,
 } from './lib/disciplines.js'
 import { buildHandoff, inheritPrompt, writeSessionBoot } from './lib/handoff.js'
-import { activeRiskTitles, doneChecklistItem, PLAN_STATUSES, CHECKLIST_STATUSES, readPlan, setBlock, writePlan } from './lib/plan.js'
-import { addTodo, readTodos, removeTodo, setTodoStatus, TODO_STATUSES, todoCounts, updateTodo } from './lib/todos.js'
+import { addRisk, addTodo, activeRiskTitles, readTodos, removeRisk, removeTodo, setRiskStatus, setTodoStatus, TODO_STATUSES, todoCounts, updateTodo } from './lib/todos.js'
 import { writeDashboard } from './lib/dashboard.js'
 
 export const name = 'ai-collab'
@@ -252,16 +251,16 @@ function appendRecord(root, input) {
         const list = Array.isArray(st.blockers) ? st.blockers : []
         st.blockers = [...new Set([rec.issue, ...list].filter(Boolean))]
       }
-      // 将 plan.json 的 active 风险标题合并进 blockers（轻联动，去重）
+      // 将 todos.json 的 active 风险标题合并进 blockers（轻联动，去重）
       try {
-        const titles = activeRiskTitles(readPlan(root))
+        const titles = activeRiskTitles(readTodos(root))
         if (titles.length > 0) {
           const current = new Set((Array.isArray(st.blockers) ? st.blockers : []).filter((b) => !titles.includes(b)))
           for (const t of titles) current.add(t)
           const merged = [...current]
           if (JSON.stringify(merged) !== JSON.stringify(st.blockers)) st.blockers = merged
         }
-      } catch { /* plan.json 不可读时不阻塞状态更新 */ }
+      } catch { /* todos.json 不可读时不阻塞状态更新 */ }
       writeFileAtomic(statusPath(root), JSON.stringify(st, null, 2) + '\n')
     }
     return rec
@@ -349,7 +348,7 @@ function maybeRefreshBoard(root) {
 }
 
 /**
- * 写日志后刷新任务清单（.ai/TASKS.md + 根 TASKS.html + .ai/PLAN.md）。
+ * 写日志后刷新任务清单（.ai/TASKS.md + 根 TASKS.html）。
  * 仅在 `.ai\tasks-enabled` 存在时渲染：该标记由 ai-ensure 在接入时按需创建
  * （默认工作区自动启用），删掉它即可真正关掉渲染 —— 渲染不再自己创建标记，
  * 否则这个开关永远关不掉。
@@ -370,7 +369,7 @@ function refreshTasks(root) {
 }
 
 /**
- * 重新生成所有可视化产物（`.ai/TASKS.md` + 根 `TASKS.html` + `.ai/PLAN.md`
+ * 重新生成所有可视化产物（`.ai/TASKS.md` + 根 `TASKS.html`
  * + 父目录 `.ai/dashboard.html`）。工具调用与会话活动都会走这里，
  * 保证「插件刚装好/刚重启」时文件也能自动出现，不需要用户手动 log 一次。
  *
@@ -783,7 +782,12 @@ function registerTools(ctx, opts, defineTool, spec) {
         const registry = normaliseRegistry(readJson(projectRegistryPath(r)) ?? {}, 'project')
         const rules = registry.rules
         let target = null
-        if (action === 'add') {
+        if (action === 'risk-list') {
+        const todos = readTodos(r)
+        return { root: r, risks: todos.risks, active: activeRiskTitles(todos) }
+      }
+
+      if (action === 'add') {
           if (!ID_RE.test(id)) throw new Error('id 必须为 2–41 位小写字母/数字/连字符')
           if (!String(args?.title ?? '').trim()) throw new Error('add 需要 title')
           if (!String(args?.body ?? '').trim()) throw new Error('add 需要 body')
@@ -842,6 +846,19 @@ function registerTools(ctx, opts, defineTool, spec) {
         const removed = removeGlobalModule({ id })
         return { ok: true, removed: { id: removed.id, title: removed.title }, render: renderGlobalFile() }
       }
+      if (action === 'risk-done') {
+        const item = setRiskStatus(r, id, 'resolved', now)
+        const rec = appendRecord(r, { tool: 'ai_todo', action: 'maintenance', status: 'ok', summary: `风险已解决: ${item.risk}`, tags: ['risk'] })
+        syncArtifacts(r, { force: true })
+        return { root: r, ok: true, item, record: rec.id, active: activeRiskTitles(readTodos(r)) }
+      }
+
+      if (action === 'risk-remove') {
+        const item = removeRisk(r, id, now)
+        syncArtifacts(r, { force: true })
+        return { root: r, ok: true, item, active: activeRiskTitles(readTodos(r)) }
+      }
+
       throw new Error(`未知 action: ${action}`)
     }
   }))
@@ -876,75 +893,29 @@ function registerTools(ctx, opts, defineTool, spec) {
     }
   }))
 
-  registered.push('ai_plan')
-  ctx.tools.register(defineTool({
-    name: 'ai_plan',
-    description: '管理执行计划、检查清单与风险应对：数据存 .ai\\plan.json，渲染产物 .ai\\PLAN.md + .ai\\TASKS.md + 根 TASKS.html。show / set <plan|checklist|risks> / done <checklist-id>。',
-    parameters: {
-      action: { type: 'string', required: true, enum: ['show', 'set', 'done'], description: 'show 返回当前计划；set 覆盖 plan/checklist/risks 其中一块（传 key+items）；done 勾选一条清单项' },
-      key: { type: 'string', description: 'set 时必填：plan / checklist / risks' },
-      items: { type: 'array', items: { type: 'json' }, description: 'set 时的项数组（JSON 对象列表）' },
-      id: { type: 'string', description: 'done 时的清单项 id' },
-      root: { type: 'string', description: '目标工作区，缺省为会话 cwd' },
-      allowOutsideWorkspace: { type: 'boolean', description: '允许 root 落在会话工作区之外（跨工作区汇总用；写入类操作默认拒绝）' },
-    },
-    output,
-    async execute(args, exec) {
-      const action = String(args?.action || 'show')
-      const r = await targetRoot(args, exec, { mutating: action !== 'show' })
-      const now = nowIso()
-
-      if (action === 'show') {
-        const plan = readPlan(r)
-        return { root: r, plan, hasPlan: plan.plan.length > 0 || plan.checklist.length > 0 || plan.risks.length > 0 }
-      }
-
-      if (action === 'set') {
-        const key = String(args?.key || '')
-        const items = Array.isArray(args?.items) ? args.items : []
-        const result = setBlock(r, key, items, now)
-        syncArtifacts(r, { force: true })
-        maybeRefreshBoard(r)
-        return { root: r, ok: true, key, count: (result[key] || []).length, updated_at: result.updated_at }
-      }
-
-      if (action === 'done') {
-        const id = String(args?.id || '')
-        const { plan, item } = doneChecklistItem(r, id, now)
-        const rec = appendRecord(r, {
-          tool: 'ai_plan', action: 'task_done', status: 'ok',
-          summary: `清单项完成: ${item.item}`,
-          tags: ['plan', 'checklist'],
-        })
-        syncArtifacts(r, { force: true })
-        refreshSessionBoot(r)
-        maybeRefreshBoard(r)
-        return { root: r, ok: true, id, item, record: rec.id, plan: { ...plan, plan: undefined, checklist: undefined, risks: undefined } }
-      }
-
-      throw new Error(`未知 action: ${action}`)
-    }
-  }))
-
   registered.push('ai_todo')
   ctx.tools.register(defineTool({
     name: 'ai_todo',
-    description: '管理待办清单：数据存 .ai\\todos.json，渲染进 TASKS.md / TASKS.html 的「待办事项」。list / add / done / update / remove。',
+    description: '管理待办与风险：数据存 .ai\\todos.json，渲染进 TASKS.md / TASKS.html。待办 list / add / done / update / remove；风险 risk-list / risk-add / risk-done / risk-remove（active 风险自动并入 status.blockers）。',
     parameters: {
-      action: { type: 'string', required: true, enum: ['list', 'add', 'done', 'update', 'remove'], description: 'list 列出；add 新增（传 title）；done 标记完成（传 id）；update 改标题/负责人/截止/备注；remove 删除' },
-      id: { type: 'string', description: '待办 id（如 t3）' },
+      action: { type: 'string', required: true, enum: ['list', 'add', 'done', 'update', 'remove', 'risk-list', 'risk-add', 'risk-done', 'risk-remove'], description: '待办：list / add / done / update / remove；风险：risk-list / risk-add / risk-done / risk-remove' },
+      id: { type: 'string', description: '待办 id（t3）或风险 id（r1）' },
       title: { type: 'string', description: 'add 时必填：待办标题' },
       status: { type: 'string', enum: TODO_STATUSES, description: 'update 时可改状态（todo / doing / done）' },
       owner: { type: 'string', description: '负责人' },
       due: { type: 'string', description: '截止时间或日期' },
       note: { type: 'string', description: '短提示（细节写日志或 changelog）' },
+      risk: { type: 'string', description: 'risk-add 时必填：风险描述' },
+      impact: { type: 'string', description: 'risk-add 时的风险影响（高 / 中 / 低）' },
+      mitigation: { type: 'string', description: 'risk-add 时的应对措施' },
       root: { type: 'string', description: '目标工作区，缺省为会话 cwd' },
       allowOutsideWorkspace: { type: 'boolean', description: '允许 root 落在会话工作区之外（跨工作区汇总用；写入类操作默认拒绝）' },
     },
     output,
     async execute(args, exec) {
       const action = String(args?.action || 'list')
-      const r = await targetRoot(args, exec, { mutating: action !== 'list' })
+      const mutating = action !== 'list' && action !== 'risk-list'
+      const r = await targetRoot(args, exec, { mutating })
       if (!existsSync(aiDir(r))) throw new Error(`未接入 .ai 协作层: ${r}`)
       const now = nowIso()
 
@@ -959,8 +930,19 @@ function registerTools(ctx, opts, defineTool, spec) {
         return { root: r, ok: true, item, counts: todoCounts(readTodos(r)) }
       }
 
+      if (action === 'risk-add') {
+        const item = addRisk(r, { risk: args?.risk, impact: args?.impact, mitigation: args?.mitigation }, now)
+        const rec = appendRecord(r, {
+          tool: 'ai_todo', action: 'maintenance', status: 'ok',
+          summary: `新增风险: ${item.risk}（影响 ${item.impact || '未标注'}）`,
+          tags: ['risk'],
+        })
+        syncArtifacts(r, { force: true })
+        return { root: r, ok: true, item, record: rec.id, active: activeRiskTitles(readTodos(r)) }
+      }
+
       const id = String(args?.id || '').trim()
-      if (!id) throw new Error(`${action} 需要 id（先 ai_todo list 查看）`)
+      if (!id) throw new Error(`${action} 需要 id（先 ai_todo list 或 risk-list 查看）`)
 
       if (action === 'done') {
         const item = setTodoStatus(r, id, 'done', now)

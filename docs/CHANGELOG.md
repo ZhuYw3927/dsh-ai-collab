@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+### 0.9.0 开发中（未发布）
+
+- 移除 `ai_plan` 工具与 `.ai/plan.json` / `.ai/PLAN.md`：计划清单由 `ai_todo` 的待办承担，
+  `risks` 并入 `.ai/todos.json`（version 2），active 风险仍自动合并进 `status.json` → `blockers`；
+  `Runtime/lib/plan.js` 变为纯渲染层 `Runtime/lib/render.js`，`test/plan.test.mjs` 删除。
+- 纪律分层（0.8.3 已落地，本轮补文档）：全局 `$DSH_HOME/AGENTS.md` 只保留 7 条常驻红线，
+  流程/敏感/复用/嵌入式细则移入按需手册 `.ai/docs/rules-full.md`（模板 `Project/template/.ai/docs/rules-full.md`）。
+- 新增纪律迁移对照与同名市场插件的架构对比（内部工作记录，位于 `worklog/`，只进同步仓库）。
+- 测试 59 → 46 个（删除 14 个 plan 用例、新增 1 个风险用例；`ai_plan` 相关断言随工具移除）。
+- 仓库分层：`.ai/`、根 `AGENTS.md`、`TASKS.html` 与新增的 `worklog/`（审查清单、优化计划、架构对比）
+  不再提交进插件仓库，改为备份到 `ZhuYw3927/dsh-github-sync`；`docs/` 只保留随包发布的文档。
+
+
+- Disciplines: split the factory global rules into two tiers. /AGENTS.md now
+  carries only seven resident red lines (0–6: first step, read-only/permissions, git and
+  rollback, untrusted external data, ask when unsure, no sycophancy, align-and-verify).
+  The detailed rules (old G2/G4/G5/G7/G9–G11, sensitive data, and embedded E1–E4) moved to
+  .ai/docs/rules-full.md, shipped by Project/install.ps1 (template under
+  Project/template/.ai/docs/), with an old-to-new number map; resident rule 6 points to it.
+
 ## 0.8.2 (2026-12-01)
 
 - Docs: the detail page intro is now Chinese. The DSH plugin detail page renders this
@@ -33,7 +55,7 @@
   protocol, tool semantics, lifecycle workflows, known limitations, review checklist, decision
   timeline), assembled from the 0.8.0 code, the test suite and the 2026-11-04…11-30 session
   history.
-- Fix (review 0.8.0, F1–F7 / S1–S9): see `docs/FIXES-0.8.1.md` for the item-by-item ledger.
+- Fix (review 0.8.0, F1–F7 / S1–S9): see `worklog/FIXES-0.8.1.md` for the item-by-item ledger.
   Highlights — workspace confinement for every `root` parameter (`allowOutsideWorkspace` is the
   explicit escape hatch), `apply_patches.ps1` rejects paths escaping the project root,
   `Backup-Agents` no longer swallows copy failures, the lock protocol gained stale takeover and
@@ -51,7 +73,7 @@
   (including the PowerShell text lock), `install.ps1` creates the `.ai/tasks-enabled` marker
   once on adoption, `ai-ensure.ps1` stopped passing `-Force`, PowerShell `llm.cmd add` gained
   the same strict sensitive-value guard as the JS tool, and `rev` accepts only JSON numbers.
-  See `docs/FIXES-0.8.1.md` §6.
+  See `worklog/FIXES-0.8.1.md` §6.
 - Layout: `Docs/` renamed back to `docs/` so GitHub Pages keeps working with its existing
   `/docs` source; `package.json#files` follows. The npm 0.8.1 tarball still ships `Docs/`
   (published before this rename) — content is identical, only the folder case differs.

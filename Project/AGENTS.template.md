@@ -1,4 +1,4 @@
-﻿<!-- dsh-ai-collab:generated:start -->
+<!-- dsh-ai-collab:generated:start -->
 # AGENTS.md — {{PROJECT_NAME}} 协作入口（项目根）
 
 > 所有 AI 工具与协作者的**唯一入口**：先读本文件，再按 §2 的固定动作开工 / 收工。
@@ -78,14 +78,14 @@
 | 历史补丁（可复现每一步改动） | `.ai\changelog\patches\` |
 | 日志 / 状态格式与校验 | `.ai\LOG_FORMAT.md`、`.ai\schema\log.schema.json` |
 | 敏感信息规则 | `.ai\SECURITY.md` |
-| 执行计划 / 检查清单 / 风险应对 | `.ai\plan.json`（数据）、`.ai\PLAN.md`（渲染） |
+| 完整规范手册（复杂/长期/嵌入式任务前读） | `.ai\docs\rules-full.md` |
+| 待办与风险 | `.ai\todos.json`（数据，工具 `ai_todo` / `.ai\llm.cmd todo` 维护；active 风险自动并入 status.blockers） |
 | 项目文档（对外介绍 / 维护记录） | `.ai\docs\` |
 | 维护脚本 | `.ai\scripts\` |
 | 发布产物 | `.ai\dist\` |
 | 跨项目看板 / 仪表盘 | `..\.ai\board.md`、`..\.ai\dashboard.html` |
 | 工程内修改历史（对外） | 各工程 `readme.txt` |
 | 任务记录清单（所有项目） | 根 `TASKS.html`（可视化，自动生成）、`.ai\TASKS.md`（markdown 归档，自动生成） |
-| 待办清单 | `.ai\todos.json`（数据，工具 `ai_todo` / `.ai\llm.cmd todo` 维护） |
 
 ## 7. 多工具入口（严格单文件）
 

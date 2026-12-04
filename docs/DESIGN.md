@@ -36,23 +36,23 @@
 | R5 | 纪律成文且可开关：全局纪律、项目纪律 | `$DSH_HOME/disciplines/` + `.ai/disciplines/`；`ai_discipline` 管理，渲染进 AGENTS.md §8 |
 | R6 | 项目事实不被模板覆盖 | AGENTS.md 两区（generated / user）；无标记文件冻结；改前备份 |
 | R7 | 跨项目看板汇总，但不写别人项目 | `..\.ai\board.md` + `dashboard.html`；只读各项目 `status.json` |
-| R8 | 计划、清单、风险、待办有结构化载体 | `plan.json` / `todos.json` / `PLAN.md` / `TASKS.md` / `TASKS.html` |
+| R8 | 待办与风险有结构化载体 | `todos.json` / `TASKS.md` / `TASKS.html` |
 | R9 | 跨会话交接有「接棒提示词」 | `SESSION_BOOT.md`，`ai_handoff read/write/inherit` |
-| R10 | 可分发：npm 包 + 插件市场 + 本地 link 安装 | `package.json files`、`docs/MARKET.md`、Pages 介绍页 |
+| R10 | 可分发：npm 包 + 插件市场 + 本地 link 安装 | `package.json files`、`worklog/MARKET.md`（内部）、Pages 介绍页 |
 
 ### 2.3 非目标（明确不做）
 
 - 不做云端同步/托管：不联网、不存凭据（DETAIL §Safety）。
 - 不做代码生成或构建编排：只记录与校验，不代替 Keil/EIDE/CMake 工具链。
 - 不做跨平台脚手架：当前 `os: win32`，非 Windows 只得到只读工具（DETAIL §Compatibility）。
-- 不接管项目文件的写权限：默认只读 + 需要时确认（全局纪律 G3）。
+- 不接管项目文件的写权限：默认只读 + 需要时确认（全局纪律 1）。
 
 ## 3. 设计原则
 
 1. **文件即协议**：状态与历史用 JSONL/JSON/Markdown 表达，任何语言、任何工具都能读写；
    不依赖数据库、守护进程或专有格式。
 2. **单一事实源**：`.ai/` 是唯一事实来源；看板、HTML、PLAN 都是**派生渲染物**，可随时重建，
-   禁止手工编辑（G2 纪律：看板禁止手改）。
+   禁止手工编辑（完整规范手册 §A · 原 G2）。
 3. **只追加 + 显式纠正**：历史不可改；改错用新记录 `correction` + `corrects`，
    过时状态用 `updates:"<old id>"` 取代，任务视图只显示最新态。
 4. **分区隔离**：模板管纪律（generated 区），项目管事实（user 区）；
@@ -81,7 +81,7 @@
 │         disciplines(纪律) handoff(交接) todos(待办)           │
 ├──────────────────────────────────────────────────────────────┤
 │ 协议层  AGENTS.md（两区）  .ai/log.jsonl  .ai/status.json     │
-│         .ai/plan.json  .ai/todos.json  .ai/SESSION_BOOT.md    │
+│         .ai/todos.json  .ai/SESSION_BOOT.md                    │
 ├──────────────────────────────────────────────────────────────┤
 │ 脚手架  Project/ai-ensure.ps1 → install.ps1 / ai-init.ps1     │
 │         template/.ai/llm.ps1（无 DSH 时的等价命令面）          │
@@ -107,7 +107,7 @@ ai_log(record)
   → 取锁 .ai/.log.lock（stale 30s 可抢占）
   → 读旧行 + 追加新行 → 写临时文件 → rename 覆盖 log.jsonl
     （整文件替换而非 os.appendFile：崩溃只会留下旧内容或新内容，不会留半截行）
-  → 合并 plan.json 中 active 风险到 status.blockers
+  → 合并 todos.json 中 active 风险到 status.blockers
   → 覆盖写 status.json（rev+1）
   → 重绘 .ai/TASKS.md、TASKS.html（仅当 .ai/tasks-enabled 标记存在；install.ps1 接入时创建一次，插件不创建）
   → 若存在 ..\.ai\board.md → 刷新看板与 dashboard.html
@@ -126,8 +126,8 @@ ai_log(record)
 | `log.jsonl` | 工作历史，UTF-8 无 BOM、LF、只追加 | `ai_log` / `llm.cmd add` |
 | `status.json` | 当前快照：phase/focus/blockers/next/last_* /rev | 覆盖写，版本号递增 |
 | `todos.json` | 待办清单（`todo`/`doing`/`done`，id `t1…`） | `ai_todo` / `llm.cmd todo` |
-| `plan.json` | 目标、检查清单、风险（含缓解措施、active/resolved） | `ai_plan set/done` |
-| `PLAN.md` / `TASKS.md` | plan.json 与日志的 Markdown 渲染 | 自动生成，勿手改 |
+| `todos.json` | 待办（todo/doing/done）与风险（含缓解措施、active/resolved） | `ai_todo` / `.ai\llm.cmd todo` |
+| `TASKS.md` | 待办、风险与日志的 Markdown 渲染 | 自动生成，勿手改 |
 | `TASKS.html` | 根目录自包含仪表盘（表格 → 卡片自适应） | 自动生成 |
 | `SESSION_BOOT.md` | 接棒提示词：必读顺序 + 状态 + 最近记录 + 纪律 | `ai_handoff` / 自动 |
 | `disciplines/` | 项目纪律注册表与规则正文 | `ai_discipline` |
@@ -206,14 +206,13 @@ ai_log(record)
 | `ai_init` | 接入/同步当前工作区 | — | 建 `.ai`、升级模板、重渲染 AGENTS.md、刷新看板 | 临时目录/非项目 → 拒绝接入 |
 | `ai_discipline` | 纪律增删启停 | list/add/enable/disable/remove/global-* | 写 `.ai/disciplines/` 并重渲染 §8；global-* 重写 `$DSH_HOME/AGENTS.md` | 全局未 migrate、id 非法 |
 | `ai_handoff` | 跨会话交接 | read/write/inherit、maxTail | 重生成 `SESSION_BOOT.md` | 项目未接入 |
-| `ai_plan` | 计划/清单/风险 | show/set(plan\|checklist\|risks)/done | 写 `plan.json`，重绘 PLAN.md/TASKS | 结构不合法 |
 | `ai_todo` | 待办清单 | list/add/done/update/remove | 写 `todos.json`，重绘 TASKS | id 不存在 |
 
 设计要点：
 
 - **读写分离**：只有 `ai_status` / `ai_board` / `ai_check` 是只读；其余写操作都可回滚（日志只追加、
   状态可重建、渲染物可重生成）。
-- **一个动作一个副作用**：`ai_plan`/`ai_todo` 只管数据，渲染交给统一的 `tasks` 模块，
+- **一个动作一个副作用**：`ai_todo` 只管数据，渲染交给统一的 `tasks` 模块，
   避免三个工具各写一份 TASKS.md。
 - **工具不猜**：参数非法直接报错并给可用值，不做"尽力而为"的模糊推断。
 
@@ -250,16 +249,15 @@ DSH 新建会话（非临时目录）
 ### 8.3 计划、风险与待办
 
 ```
-ai_plan set plan       → 目标（为什么做）
-ai_plan set checklist  → 可勾选步骤（做到哪）
-ai_plan set risks      → 风险 + 缓解措施 + active/resolved
-ai_plan done <id>      → 勾选
-ai_todo add/done       → 临时待办（不进计划也可见）
-ai_log                 → active 风险自动合并进 status.blockers
+ai_todo add/done        → 手工待办（todo / doing / done）
+ai_todo risk-add        → 风险 + 影响 + 缓解措施（active / resolved）
+ai_todo risk-done <id>  → 风险已解决
+ai_log                  → active 风险自动合并进 status.blockers
 ```
 
-TASKS.html 的待办列表合并四个来源：手工 `todos.json`、未完成 checklist、`status: todo` 的日志记录、
-`status.json.next`，每行标注来源；完成工作后由日志/勾选自动消失，不回写日志。
+0.9.0 起没有 `ai_plan`、`.ai/plan.json` 与 `.ai/PLAN.md`：计划清单由待办承担，风险并入 `todos.json`。
+TASKS.html 的待办列表合并三个来源：手工 `todos.json`、`status: todo` 的日志记录、`status.json.next`，
+每行标注来源；完成后由日志或勾选自动消失，不回写日志。
 
 ### 8.4 跨项目看板与可视化
 

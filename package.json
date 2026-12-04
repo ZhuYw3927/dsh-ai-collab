@@ -4,7 +4,7 @@
   "os": [
     "win32"
   ],
-  "description": "DeepSeek Harness bundle: AI collaboration layer (status/log/check/plan tools, disciplines, handoff, workspace scaffold, auto-rendered HTML views) built around AGENTS.md and .ai/",
+  "description": "DeepSeek Harness bundle: AI collaboration layer (status/log/check/todo/risk tools, disciplines, handoff, workspace scaffold, auto-rendered HTML views) built around AGENTS.md and .ai/",
   "type": "module",
   "main": "./Runtime/index.js",
   "exports": {
@@ -54,7 +54,7 @@
     "dsh": ">=0.2.1"
   },
   "scripts": {
-    "check": "node --check Runtime/index.js && node --check Runtime/lib/config.js && node --check Runtime/lib/sensitive.js && node --check Runtime/lib/tasks.js && node --check Runtime/lib/atomic.js && node --check Runtime/lib/lock.js && node --check Runtime/lib/disciplines.js && node --check Runtime/lib/handoff.js && node --check Runtime/lib/plan.js && node --check Runtime/lib/dashboard.js && node --check Runtime/lib/todos.js && node scripts/check-ps1-bom.mjs",
-    "test": "node --test test/smoke.test.mjs test/lib.test.mjs test/preservation.test.mjs test/discipline.test.mjs test/plan.test.mjs test/todo.test.mjs"
+    "check": "node --check Runtime/index.js && node --check Runtime/lib/config.js && node --check Runtime/lib/sensitive.js && node --check Runtime/lib/tasks.js && node --check Runtime/lib/atomic.js && node --check Runtime/lib/lock.js && node --check Runtime/lib/disciplines.js && node --check Runtime/lib/handoff.js && node --check Runtime/lib/render.js && node --check Runtime/lib/dashboard.js && node --check Runtime/lib/todos.js && node scripts/check-ps1-bom.mjs",
+    "test": "node --test test/smoke.test.mjs test/lib.test.mjs test/preservation.test.mjs test/discipline.test.mjs test/todo.test.mjs"
   }
 }

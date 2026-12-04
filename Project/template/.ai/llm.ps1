@@ -393,14 +393,14 @@ function Update-StatusFromLog([string]$ProjectRoot, $Record) {
         if ($out.Contains('blockers')) { $existing = @($out['blockers']) }
         $out['blockers'] = @(@($issueVal) + $existing | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) } | Select-Object -Unique)
     }
-    # 与 JS 后端一致：把 plan.json 里 status=active 的风险标题并入 blockers（去重）。
-    $planPath = Join-Path $ProjectRoot '.ai\plan.json'
-    if (Test-Path -LiteralPath $planPath) {
+    # 与 JS 后端一致：把 todos.json 里 status=active 的风险标题并入 blockers（去重）。
+    $todosPath = Join-Path $ProjectRoot '.ai\todos.json'
+    if (Test-Path -LiteralPath $todosPath) {
         try {
-            $plan = (Read-TextFile $planPath) | ConvertFrom-Json
+            $todos = (Read-TextFile $todosPath) | ConvertFrom-Json
             $titles = @()
-            if ($plan.risks) {
-                $titles = @($plan.risks | Where-Object { $_.status -eq 'active' } | ForEach-Object { [string]$_.risk })
+            if ($todos.risks) {
+                $titles = @($todos.risks | Where-Object { $_.status -eq 'active' } | ForEach-Object { [string]$_.risk })
             }
             if ($titles.Count -gt 0) {
                 $existing = @()

@@ -10,13 +10,10 @@ market/
 Thumbs.db
 *.log
 
-# Collaboration layer of this repo: committed on purpose (see AGENTS.md ¡ì8 P-git-backup-logs)
-.ai/*
-!.ai/log.jsonl
-!.ai/status.json
-!.ai/TASKS.md
-!.ai/plan.json
-!.ai/todos.json
-!.ai/placeholders.json
-!.ai/disciplines/
-!.ai/disciplines/**
+# Collaboration layer (local only): backed up to ZhuYw3927/dsh-github-sync
+.ai/
+/AGENTS.md
+/TASKS.html
+
+# Internal work records (reviews, plans, analysis): sync repo only
+worklog/

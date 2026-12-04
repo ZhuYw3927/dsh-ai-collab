@@ -173,12 +173,12 @@ $tplLlm = Join-Path $here 'template\.ai'
 if (-not (Test-Path -LiteralPath $tplLlm)) { Fail "模板缺失: $tplLlm" }
 
 New-Item -ItemType Directory -Force -Path $dstLlm | Out-Null
-foreach ($sub in @('schema', 'changelog', 'changelog\patches', '_archive')) {
+foreach ($sub in @('schema', 'changelog', 'changelog\patches', '_archive', 'docs')) {
     New-Item -ItemType Directory -Force -Path (Join-Path $dstLlm $sub) | Out-Null
 }
 
 # 框架自有文件：总是更新
-foreach ($rel in @('LOG_FORMAT.md', 'SECURITY.md', 'llm.ps1', 'llm.cmd', 'schema\log.schema.json')) {
+foreach ($rel in @('LOG_FORMAT.md', 'SECURITY.md', 'llm.ps1', 'llm.cmd', 'schema\log.schema.json', 'docs\rules-full.md')) {
     $src = Join-Path $tplLlm $rel
     $dst = Join-Path $dstLlm $rel
     Copy-Item -LiteralPath $src -Destination $dst -Force

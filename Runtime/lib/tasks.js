@@ -1,15 +1,14 @@
 /**
- * Task-list renderer: reads `.ai/log.jsonl`, writes three-section `.ai/TASKS.md`
- * (markdown archive) + root `TASKS.html` (dashboard-style visual page) +
- * `.ai/PLAN.md` (from .ai/plan.json).
+ * Task-list renderer: reads `.ai/log.jsonl`, writes `.ai/TASKS.md`
+ * (markdown archive) + root `TASKS.html` (dashboard-style visual page).
  *
  * 根目录只留用户要读的文件：AGENTS.md 与 HTML 页面；markdown 清单归档在 `.ai/`。
- * Plan-aware rendering is delegated to `lib/plan.js`; this module keeps the
- * record parsing and provides `writeTasks` for index.js.
+ * 0.9.0 起不再有 `.ai/plan.json` / `.ai/PLAN.md`：待办与风险统一来自
+ * `.ai/todos.json`，渲染交给 `lib/render.js`；本模块只做记录解析与转发。
  */
 import { existsSync, readFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { writeAllRenders } from './plan.js'
+import { writeAllRenders } from './render.js'
 
 /** Parse JSONL text into records, skipping blank or malformed lines. */
 export function parseRecords(text) {
@@ -27,12 +26,10 @@ export function parseRecords(text) {
 }
 
 /**
- * Write `.ai/TASKS.md` + `<root>/TASKS.html` + `.ai/PLAN.md`.
+ * Write `.ai/TASKS.md` + `<root>/TASKS.html`.
  *
- * When `.ai/plan.json` exists the TASKS files include plan/checklist/risks
- * sections before the log table; otherwise they fall back to a log-only view.
- *
- * Returns `{ written, count, tasksMd, tasksHtml, planMd }`;
+ * 待办、风险来自 `.ai/todos.json`；日志部分来自 `.ai/log.jsonl`。
+ * Returns `{ written, count, tasksMd, tasksHtml, todos }`；
  * never throws by design (caller logs).
  */
 export function writeTasks(root, now, projectName) {

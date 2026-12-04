@@ -4,9 +4,10 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
-  addTodo, readTodos, removeTodo, setTodoStatus, todoCounts, todosPath, updateTodo,
+  activeRiskTitles, addRisk, addTodo, readTodos, removeRisk, removeTodo, setRiskStatus, setTodoStatus,
+  todoCounts, todosPath, updateTodo,
 } from '../Runtime/lib/todos.js'
-import { deriveTodos, emptyPlan, renderTasksHtml, renderTasksMarkdown, visibleRecords } from '../Runtime/lib/plan.js'
+import { deriveTodos, renderTasksHtml, renderTasksMarkdown, visibleRecords } from '../Runtime/lib/render.js'
 
 const temp = (prefix) => {
   const dir = mkdtempSync(join(tmpdir(), `dsh-todo-${prefix}-`))
@@ -91,8 +92,8 @@ test('renderTasksHtml renders todo section and hides superseded rows', () => {
     { ts: '2026-11-30T10:00:00+08:00', action: 'task_start', status: 'todo', summary: 'OLD-STATE', id: 'id-old-1' },
     { ts: '2026-11-30T11:00:00+08:00', action: 'task_done', status: 'ok', summary: 'NEW-STATE', id: 'id-new-2', updates: 'id-old-1' },
   ]
-  const todos = { version: 1, items: [{ id: 't1', title: '写文档', status: 'todo', owner: 'ai', due: '', note: '' }] }
-  const html = renderTasksHtml('/root', records, emptyPlan(), 'now', 'P', todos)
+  const todos = { version: 2, items: [{ id: 't1', title: '写文档', status: 'todo', owner: 'ai', due: '', note: '' }], risks: [] }
+  const html = renderTasksHtml('/root', records, 'now', 'P', todos)
   assert.ok(html.includes('📌 待办事项'))
   assert.ok(html.includes('写文档'))
   assert.ok(html.includes('NEW-STATE'))
@@ -101,7 +102,7 @@ test('renderTasksHtml renders todo section and hides superseded rows', () => {
 })
 
 test('renderTasksHtml shows todo hint when list empty', () => {
-  const html = renderTasksHtml('/root', [], emptyPlan(), 'now', 'P', undefined)
+  const html = renderTasksHtml('/root', [], 'now', 'P', undefined)
   assert.ok(html.includes('📌 待办事项'))
   assert.ok(html.includes('暂无待办'))
 })
@@ -111,8 +112,8 @@ test('renderTasksMarkdown hides superseded and renders todos', () => {
     { ts: '2026-11-30T10:00:00+08:00', action: 'task_start', status: 'todo', summary: 'OLD-STATE', id: 'id-old-1' },
     { ts: '2026-11-30T11:00:00+08:00', action: 'task_done', status: 'ok', summary: 'NEW-STATE', id: 'id-new-2', updates: 'id-old-1' },
   ]
-  const todos = { version: 1, items: [{ id: 't1', title: '写文档', status: 'doing', owner: 'ai', due: '2026-12-02', note: '' }] }
-  const md = renderTasksMarkdown('/root', records, emptyPlan(), 'now', todos)
+  const todos = { version: 2, items: [{ id: 't1', title: '写文档', status: 'doing', owner: 'ai', due: '2026-12-02', note: '' }], risks: [] }
+  const md = renderTasksMarkdown('/root', records, 'now', todos)
   assert.ok(md.includes('## 待办事项'))
   assert.ok(md.includes('写文档'))
   assert.ok(md.includes('进行中'))
@@ -122,7 +123,7 @@ test('renderTasksMarkdown hides superseded and renders todos', () => {
 })
 
 test('writeAllRenders picks up .ai/todos.json', async () => {
-  const { writeAllRenders } = await import('../Runtime/lib/plan.js')
+  const { writeAllRenders } = await import('../Runtime/lib/render.js')
   const dir = temp('render-todos')
   writeFileSync(join(dir, '.ai', 'log.jsonl'), '', 'utf8')
   addTodo(dir, { title: '来自 todos.json 的待办' }, 'now')
@@ -134,22 +135,37 @@ test('writeAllRenders picks up .ai/todos.json', async () => {
   rmSync(dir, { recursive: true, force: true })
 })
 
-test('deriveTodos merges plan, log, status and manual sources', () => {
-  const manual = { items: [{ id: 't1', title: '手工项', status: 'todo', owner: '', due: '', note: '' }] }
-  const plan = { checklist: [{ id: 'c1', item: '计划未完成', status: 'todo' }, { id: 'c2', item: '计划已完成', status: 'done' }, { id: 'c3', item: '计划进行中', status: 'in_progress' }], plan: [], risks: [] }
+test('deriveTodos merges log, status and manual sources', () => {
+  const manual = { items: [{ id: 't1', title: '手工项', status: 'todo', owner: '', due: '', note: '' }], risks: [] }
   const records = [{ id: 'r1', status: 'todo', summary: '日志待办' }, { id: 'r2', status: 'ok', summary: '普通记录' }]
-  const items = deriveTodos(manual, plan, records, { next: ['状态下一步'] })
+  const items = deriveTodos(manual, records, { next: ['状态下一步'] })
   const titles = items.map((it) => it.title)
   assert.ok(titles.includes('手工项'))
-  assert.ok(titles.includes('计划未完成'))
   assert.ok(titles.includes('日志待办'))
   assert.ok(titles.includes('状态下一步'))
-  assert.ok(titles.includes('计划进行中'))
-  assert.ok(!titles.includes('计划已完成'))
   assert.ok(!titles.includes('普通记录'))
-  assert.equal(items[0].source, 'plan')
-  assert.equal(items.find((it) => it.title === '计划进行中').status, 'doing')
+  assert.equal(items[0].source, 'log')
   assert.equal(new Set(items.map((it) => it.title)).size, items.length)
+})
+
+test('risks round-trip and render in TASKS.md / TASKS.html', () => {
+  const dir = temp('risks')
+  const a = addRisk(dir, { risk: '锁文件残留', impact: '中', mitigation: 'stale 抢占' }, 'now')
+  assert.equal(a.id, 'r1')
+  assert.equal(a.status, 'active')
+  assert.deepEqual(activeRiskTitles(readTodos(dir)), ['锁文件残留'])
+  assert.deepEqual(readTodos(dir).risks.map((r) => r.id), ['r1'])
+  const md = renderTasksMarkdown(dir, [], 'now', readTodos(dir))
+  const html = renderTasksHtml(dir, [], 'now', 'P', readTodos(dir))
+  assert.ok(md.includes('风险与应对'))
+  assert.ok(md.includes('锁文件残留'))
+  assert.ok(html.includes('⚠️ 风险与应对'))
+  assert.ok(html.includes('锁文件残留'))
+  setRiskStatus(dir, a.id, 'resolved', 'now2')
+  assert.deepEqual(activeRiskTitles(readTodos(dir)), [])
+  removeRisk(dir, a.id, 'now3')
+  assert.deepEqual(readTodos(dir).risks, [])
+  rmSync(dir, { recursive: true, force: true })
 })
 
 test('derived todos drop a log todo once a later record updates it', () => {
@@ -158,6 +174,6 @@ test('derived todos drop a log todo once a later record updates it', () => {
     { id: 'new-1', status: 'ok', summary: '做完了', updates: 'old-1' },
   ]
   const { rows } = visibleRecords(records)
-  const items = deriveTodos({ items: [] }, emptyPlan(), rows, null)
+  const items = deriveTodos({ items: [] }, rows, null)
   assert.equal(items.length, 0)
 })

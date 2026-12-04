@@ -1,116 +1,34 @@
 /**
- * `ai_plan` data layer: `.ai/plan.json` (structured plan/checklist/risks)
- * and its rendered outputs `.ai/PLAN.md` and `.ai/TASKS.md` (three-section,
- * markdown archive) + `TASKS.html` (project-root visual page).
+ * 渲染层：读 `.ai/log.jsonl` / `.ai/todos.json` / `.ai/status.json`，
+ * 写 `.ai/TASKS.md`（markdown 归档）与根 `TASKS.html`（可视化页面）。
  *
- * plan.json 写入走原子写 + 项目级锁（与 appendRecord 同级保护）。
- * 渲染产物（.ai/TASKS.md / .ai/PLAN.md / TASKS.html）不手改：根目录只留
- * 用户要读的 AGENTS.md 与 HTML 页面，markdown 清单归 `.ai/`。
+ * 0.9.0 起没有 `.ai/plan.json` 与 `.ai/PLAN.md`：计划由 `ai_todo` 的
+ * items 承担（todo/doing/done），风险由 `todos.risks` 承担；日志仍是唯一
+ * 追加式事实源。渲染产物不手改，根目录只留 AGENTS.md 与 HTML 页面。
  */
-import { existsSync, mkdirSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeFileAtomic, readText } from './atomic.js'
 import { withLock } from './lock.js'
 import { readTodos } from './todos.js'
 
-// ---------------------------------------------------------------- schema
-
-export const PLAN_STATUSES = ['todo', 'in_progress', 'done', 'blocked']
-export const CHECKLIST_STATUSES = ['open', 'done', 'na']
-export const RISK_PROBABILITIES = ['高', '中', '低']
-export const RISK_IMPACTS = ['高', '中', '低']
-export const RISK_STRATEGIES = ['规避', '减轻', '接受', '转移']
-export const RISK_STATUSES = ['active', 'resolved', 'expired']
-
-/** 新建空 plan 的默认值。 */
-export function emptyPlan() {
-  return {
-    schema_version: 1,
-    updated_at: '',
-    plan: [],
-    checklist: [],
-    risks: [],
-  }
-}
-
 // ---------------------------------------------------------------- paths
 
-function planPath(root) { return join(root, '.ai', 'plan.json') }
-function planMdPath(root) { return join(root, '.ai', 'PLAN.md') }
 function tasksMdPath(root) { return join(root, '.ai', 'TASKS.md') }
 
-/** 需要锁保护的动作统一走这里。 */
-function planLockPath(root) { return join(root, '.ai', '.plan.lock') }
+/** 渲染走独立锁：调用方（refreshTasks）已持有 `.tasks.lock`。 */
+function renderLockPath(root) { return join(root, '.ai', '.render.lock') }
 
-// ---------------------------------------------------------------- read / write
-
-export function readPlan(root) {
-  try {
-    const raw = readText(planPath(root))
-    const obj = JSON.parse(raw)
-    if (!obj || typeof obj !== 'object') return emptyPlan()
-    const p = emptyPlan()
-    if (Array.isArray(obj.plan)) p.plan = obj.plan
-    if (Array.isArray(obj.checklist)) p.checklist = obj.checklist
-    if (Array.isArray(obj.risks)) p.risks = obj.risks
-    if (typeof obj.schema_version === 'number') p.schema_version = obj.schema_version
-    if (typeof obj.updated_at === 'string') p.updated_at = obj.updated_at
-    return p
-  } catch {
-    return emptyPlan()
-  }
-}
-
-export function writePlan(root, plan, now) {
-  mkdirSync(join(root, '.ai'), { recursive: true })
-  const payload = { ...plan, updated_at: now || new Date().toISOString() }
-  return withLock(planLockPath(root), () => {
-    writeFileAtomic(planPath(root), JSON.stringify(payload, null, 2) + '\n')
-    writeFileAtomic(planMdPath(root), renderPlanMarkdown(payload))
-    return payload
-  })
-}
-
-// ---------------------------------------------------------------- setters
-
-/** 用一组项覆盖 plan/checklist/risks 中的一块。 */
-export function setBlock(root, key, items, now) {
-  const plan = readPlan(root)
-  if (!['plan', 'checklist', 'risks'].includes(key)) throw new Error(`未知块: ${key}`)
-  if (!Array.isArray(items)) throw new Error(`${key} 必须为数组`)
-  plan[key] = items
-  return writePlan(root, plan, now)
-}
-
-/** 勾选清单项。返回更新后的 plan 与该项。 */
-export function doneChecklistItem(root, id, now) {
-  const plan = readPlan(root)
-  const target = plan.checklist.find((c) => c.id === id)
-  if (!target) throw new Error(`清单项不存在: ${id}`)
-  target.status = 'done'
-  return { plan: writePlan(root, plan, now), item: target }
-}
-
-/** 收集当前 active 风险标题（用于联动 status.json.blockers）。 */
-export function activeRiskTitles(plan) {
-  return (plan.risks || [])
-    .filter((r) => r.status === 'active')
-    .map((r) => r.risk)
-}
-
-// ---------------------------------------------------------------- render: PLAN.md
+// ---------------------------------------------------------------- 待办 / 状态覆盖
 
 function cell(value) {
   return String(value ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ')
 }
 
 function statusLabel(status) {
-  const map = { todo: '待办', in_progress: '进行中', done: '完成', blocked: '阻塞',
-    open: '待办', na: '不适用', active: '活跃', resolved: '已解决', expired: '已失效' }
+  const map = { active: '活跃', resolved: '已解决', expired: '已失效', done: '完成' }
   return map[status] || status
 }
-
-// ---------------------------------------------------------------- 待办 / 状态覆盖
 
 function todoStatusLabel(status) {
   return status === 'done' ? '已完成' : status === 'doing' ? '进行中' : '待办'
@@ -135,13 +53,13 @@ export function visibleRecords(records) {
   }
 }
 
-const TODO_SOURCE_LABEL = { manual: '手工', plan: '执行计划', log: '工作日志', status: '当前状态' }
+const TODO_SOURCE_LABEL = { manual: '手工', log: '工作日志', status: '当前状态' }
 
 /**
- * 派生待办：手工项 + 执行计划未完成项 + 工作日志 status=todo 的最新记录 + 当前状态 next。
- * 只在渲染时计算、不写回文件：日志仍只追加，计划/状态/日志一变，待办自动同步。
+ * 派生待办：手工项 + 工作日志 status=todo 的最新记录 + 当前状态 next。
+ * 只在渲染时计算、不写回文件：日志/状态/待办一变，清单自动同步。
  */
-export function deriveTodos(manual, plan, records, status) {
+export function deriveTodos(manual, records, status) {
   const items = []
   const seen = new Set()
   const push = (item) => {
@@ -155,15 +73,6 @@ export function deriveTodos(manual, plan, records, status) {
     if (it.status === 'done') continue
     push({ id: it.id, title: it.title, status: it.status, owner: it.owner, due: it.due, note: it.note, source: 'manual' })
   }
-  for (const c of (plan?.checklist || [])) {
-    if (!c || c.status === 'done' || c.done === true) continue
-    push({
-      id: `plan:${c.id}`,
-      title: c.item ?? c.text ?? c.title,
-      status: c.status === 'in_progress' ? 'doing' : 'todo',
-      owner: c.owner || '', due: c.due || '', note: '', source: 'plan',
-    })
-  }
   for (const r of (records || [])) {
     if (String(r.status ?? '') !== 'todo') continue
     push({ id: `log:${r.id}`, title: r.summary, status: 'todo', owner: '', due: '', note: '', source: 'log' })
@@ -171,14 +80,14 @@ export function deriveTodos(manual, plan, records, status) {
   const next = Array.isArray(status?.next) ? status.next : []
   next.forEach((s, i) => push({ id: `status:${i + 1}`, title: s, status: 'todo', owner: '', due: '', note: '', source: 'status' }))
   const rank = { doing: 0, todo: 1, done: 2 }
-  const srcRank = { plan: 0, log: 1, status: 2, manual: 3 }
+  const srcRank = { log: 0, status: 1, manual: 2 }
   return items.sort((a, b) => (rank[a.status] - rank[b.status])
     || (srcRank[a.source] - srcRank[b.source])
     || a.id.localeCompare(b.id, 'en', { numeric: true }))
 }
 
 function renderTodosMarkdown(items) {
-  const lines = ['## 待办事项（来源：执行计划 / 工作日志 / 当前状态 / 手工）', '']
+  const lines = ['## 待办事项（来源：工作日志 / 当前状态 / 手工）', '']
   if (items.length === 0) {
     lines.push('（暂无待办；手工项用工具 `ai_todo add` 或 `.ai\\llm.cmd todo -Add "标题"` 添加）', '')
     return lines
@@ -196,7 +105,7 @@ function renderTodosHtml(items) {
   if (items.length === 0) {
     return `<section class="logsec" aria-labelledby="todo-title">
       <div class="sec-head"><h2 id="todo-title">📌 待办事项</h2><div class="shown">0 项</div></div>
-      <p class="noscript">暂无待办。来源：执行计划（<code>ai_plan</code>）、工作日志（<code>status:todo</code>）、当前状态、手工项（<code>ai_todo add</code>）。</p>
+      <p class="noscript">暂无待办。来源：工作日志（<code>status:todo</code>）、当前状态、手工项（<code>ai_todo add</code>）。</p>
     </section>`
   }
   const rows = items.map((it) => [
@@ -221,51 +130,21 @@ function todoBadge(status) {
   return `<span class="${cls}">${htmlEsc(todoStatusLabel(status))}</span>`
 }
 
-export function renderPlanMarkdown(plan) {
-  const lines = [
-    '# 执行计划与清单',
-    '',
-    `> 自动生成：来源 \`.ai\\plan.json\`。最后更新 ${plan.updated_at || '—'}`,
-    '> 用工具 `ai_plan` 管理，不要手动编辑本文件。',
-    '',
-  ]
-
-  if ((plan.plan || []).length > 0) {
-    lines.push('## 执行计划', '')
-    lines.push('| # | 步骤 | 验收标准 | 状态 | 负责人 | 截止 |')
-    lines.push('|---|---|---|---|---|---|')
-    for (const p of plan.plan) {
-      lines.push(`| ${cell(p.id)} | ${cell(p.step)} | ${cell(p.acceptance)} | ${statusLabel(p.status)} | ${cell(p.owner)} | ${cell(p.due)} |`)
-    }
-    lines.push('')
+function renderRisksMarkdown(risks) {
+  if (!(risks || []).length) return []
+  const lines = ['## 风险与应对（来源：`.ai\\todos.json`）', '']
+  lines.push('| 风险 | 影响 | 应对 | 状态 |')
+  lines.push('|---|---|---|---|')
+  for (const r of risks) {
+    lines.push(`| ${cell(r.risk)} | ${cell(r.impact)} | ${cell(r.mitigation)} | ${statusLabel(r.status)} |`)
   }
-
-  if ((plan.checklist || []).length > 0) {
-    lines.push('## 检查清单', '')
-    lines.push('| # | 项 | 状态 | 关联记录 |')
-    lines.push('|---|---|---|---|')
-    for (const c of plan.checklist) {
-      lines.push(`| ${cell(c.id)} | ${cell(c.item)} | ${statusLabel(c.status)} | ${cell(c.link)} |`)
-    }
-    lines.push('')
-  }
-
-  if ((plan.risks || []).length > 0) {
-    lines.push('## 风险与应对', '')
-    lines.push('| 风险 | 概率 | 影响 | 策略 | 状态 |')
-    lines.push('|---|---|---|---|---|')
-    for (const r of plan.risks) {
-      lines.push(`| ${cell(r.risk)} | ${cell(r.probability)} | ${cell(r.impact)} | ${cell(r.strategy)} | ${statusLabel(r.status)} |`)
-    }
-    lines.push('')
-  }
-
-  return lines.join('\n')
+  lines.push('')
+  return lines
 }
 
 // ---------------------------------------------------------------- render: TASKS.md (three-section)
 
-export function renderTasksMarkdown(root, records, plan, now, todos, status = null) {
+export function renderTasksMarkdown(root, records, now, todos, status = null) {
   const { rows: visible, hidden } = visibleRecords(records)
   const hiddenNote = hidden > 0 ? `；另有 ${hidden} 条旧状态已折叠（updates 覆盖）` : ''
   const lines = [
@@ -277,39 +156,11 @@ export function renderTasksMarkdown(root, records, plan, now, todos, status = nu
     '',
   ]
 
-  // --- plan sections ---
-  if (plan && plan.plan.length > 0) {
-    lines.push('## 执行计划（来源：`.ai\\plan.json`）', '')
-    lines.push('| # | 步骤 | 验收标准 | 状态 | 负责人 | 截止 |')
-    lines.push('|---|---|---|---|---|---|')
-    for (const p of plan.plan) {
-      lines.push(`| ${cell(p.id)} | ${cell(p.step)} | ${cell(p.acceptance)} | ${statusLabel(p.status)} | ${cell(p.owner)} | ${cell(p.due)} |`)
-    }
-    lines.push('')
-  }
-
-  if (plan && plan.checklist.length > 0) {
-    lines.push('## 检查清单（来源：`.ai\\plan.json`）', '')
-    lines.push('| # | 项 | 状态 | 关联记录 |')
-    lines.push('|---|---|---|---|')
-    for (const c of plan.checklist) {
-      lines.push(`| ${cell(c.id)} | ${cell(c.item)} | ${statusLabel(c.status)} | ${cell(c.link)} |`)
-    }
-    lines.push('')
-  }
-
-  if (plan && plan.risks.length > 0) {
-    lines.push('## 风险与应对（来源：`.ai\\plan.json`）', '')
-    lines.push('| 风险 | 概率 | 影响 | 策略 | 状态 |')
-    lines.push('|---|---|---|---|---|')
-    for (const r of plan.risks) {
-      lines.push(`| ${cell(r.risk)} | ${cell(r.probability)} | ${cell(r.impact)} | ${cell(r.strategy)} | ${statusLabel(r.status)} |`)
-    }
-    lines.push('')
-  }
+  // --- risks ---
+  lines.push(...renderRisksMarkdown(todos?.risks))
 
   // --- todos ---
-  lines.push(...renderTodosMarkdown(deriveTodos(todos, plan, visible, status)))
+  lines.push(...renderTodosMarkdown(deriveTodos(todos, visible, status)))
 
   // --- log records ---
   lines.push('## 工作日志（来源：`.ai\\log.jsonl`，只读）', '')
@@ -380,7 +231,7 @@ function cardTable(cols, rows) {
     + `<thead><tr>${headHtml}</tr></thead><tbody>${body}</tbody></table></div>`
 }
 
-export function renderTasksHtml(root, records, plan, now, projectName, todos, status = null) {
+export function renderTasksHtml(root, records, now, projectName, todos, status = null) {
   const name = htmlEsc(projectName || root.split(/[/\\]/).filter(Boolean).pop() || '')
   const { rows: visible, hidden } = visibleRecords(records)
   const list = visible.slice().reverse()
@@ -398,56 +249,26 @@ export function renderTasksHtml(root, records, plan, now, projectName, todos, st
   const meterTotal = Math.max(1, counts.ok + counts.partial + counts.todo + counts.other)
   const meterHtml = `<i class="m-ok" style="flex:${counts.ok}"></i><i class="m-part" style="flex:${counts.partial}"></i><i class="m-todo" style="flex:${counts.todo + counts.other}"></i>`
 
-  // ---- plan / checklist / risks ----
-  let planHtml = ''
-  if (plan && (plan.plan || []).length > 0) {
-    const rows = plan.plan.map((p) => [
-      htmlEsc(p.id), htmlEsc(p.step), htmlEsc(p.acceptance),
-      `<span class="${stClass(p.status)}">${htmlEsc(statusLabel(p.status))}</span>`,
-      htmlEsc(p.owner || '—'), htmlEsc(p.due || '—'),
-    ])
-    planHtml += `<section class="logsec" aria-labelledby="plan-title">
-      <div class="sec-head"><h2 id="plan-title">📋 执行计划</h2><div class="shown">${rows.length} 项</div></div>
-      ${cardTable([
-        { label: '#', width: '56px' }, { label: '步骤' }, { label: '验收标准' },
-        { label: '状态', width: '110px' }, { label: '负责人', width: '96px' }, { label: '截止', width: '110px' },
-      ], rows)}
-    </section>`
-  }
-
-  if (plan && (plan.checklist || []).length > 0) {
-    const rows = plan.checklist.map((c) => [
-      htmlEsc(c.id), htmlEsc(c.item),
-      `<span class="${stClass(c.status)}">${htmlEsc(statusLabel(c.status))}</span>`,
-      htmlEsc(c.link || '—'),
-    ])
-    planHtml += `<section class="logsec" aria-labelledby="check-title">
-      <div class="sec-head"><h2 id="check-title">✅ 检查清单</h2><div class="shown">${rows.length} 项</div></div>
-      ${cardTable([
-        { label: '#', width: '64px' }, { label: '项' }, { label: '状态', width: '120px' }, { label: '关联记录', width: '190px' },
-      ], rows)}
-    </section>`
-  }
-
-  if (plan && (plan.risks || []).length > 0) {
-    const rows = plan.risks.map((r) => {
-      const level = riskColor(r.probability, r.impact)
+  // ---- risks（由 ai_todo 的 risks 维护）----
+  let riskHtml = ''
+  if (todos && (todos.risks || []).length > 0) {
+    const rows = todos.risks.map((r) => {
+      const level = riskColor('中', r.impact)
       return [
         `<span class="risk-dot" style="background:${level}"></span>${htmlEsc(r.risk)}`,
-        htmlEsc(r.probability || '—'), htmlEsc(r.impact || '—'), htmlEsc(r.strategy || '—'),
+        htmlEsc(r.impact || '—'), htmlEsc(r.mitigation || '—'),
         `<span class="${stClass(r.status)}">${htmlEsc(statusLabel(r.status))}</span>`,
       ]
     })
-    planHtml += `<section class="logsec" aria-labelledby="risk-title">
+    riskHtml = `<section class="logsec" aria-labelledby="risk-title">
       <div class="sec-head"><h2 id="risk-title">⚠️ 风险与应对</h2><div class="shown">${rows.length} 项</div></div>
       ${cardTable([
-        { label: '风险' }, { label: '概率', width: '72px' }, { label: '影响', width: '72px' },
-        { label: '策略', width: '96px' }, { label: '状态', width: '110px' },
+        { label: '风险' }, { label: '影响', width: '120px' }, { label: '应对', width: '260px' }, { label: '状态', width: '110px' },
       ], rows)}
     </section>`
   }
 
-  const todoSection = renderTodosHtml(deriveTodos(todos, plan, visible, status))
+  const todoSection = renderTodosHtml(deriveTodos(todos, visible, status))
 
   // ---- log table ----
   const logRows = list.map((r) => {
@@ -738,15 +559,15 @@ export function renderTasksHtml(root, records, plan, now, projectName, todos, st
     <div class="hero-inner">
       <div class="kicker"><span class="pulse" aria-hidden="true"></span><span>WORKSPACE LOG</span><span class="sep">/</span><span>DSH</span></div>
       <h1>${name} <span class="hsep">·</span> <span class="accent">任务清单</span></h1>
-      <div class="meta">日志共 ${counts.total} 条${hidden > 0 ? `（折叠 ${hidden}）` : ''}${plan && plan.updated_at ? ` &#183; 计划更新 ${htmlEsc(plan.updated_at)}` : ''} &#183; 生成: ${htmlEsc(now)}</div>
+      <div class="meta">日志共 ${counts.total} 条${hidden > 0 ? `（折叠 ${hidden}）` : ''} &#183; 生成: ${htmlEsc(now)}</div>
       <div class="stats">${statsHtml}</div>
       <div class="meter" role="img" aria-label="状态分布">${meterHtml}</div>
     </div>
   </header>
-  ${planHtml}
+  ${riskHtml}
   ${todoSection}
   ${logSection}
-  <footer>自动生成 &#183; 来源 .ai/log.jsonl + .ai/plan.json &#183; 勿手动编辑</footer>
+  <footer>自动生成 &#183; 来源 .ai/log.jsonl + .ai/todos.json &#183; 勿手动编辑</footer>
 </main>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>
@@ -870,16 +691,14 @@ function readStatusFile(root) {
   }
 }
 
-/** 一次写 .ai/TASKS.md + TASKS.html + .ai/PLAN.md（在锁内）。 */
+/** 一次写 .ai/TASKS.md + TASKS.html（在锁内）。 */
 export function writeAllRenders(root, records, now, projectName) {
   mkdirSync(join(root, '.ai'), { recursive: true })
-  const plan = readPlan(root)
   const todos = readTodos(root)
   const status = readStatusFile(root)
-  return withLock(planLockPath(root), () => {
-    writeFileAtomic(tasksMdPath(root), renderTasksMarkdown(root, records, plan, now, todos, status))
-    writeFileAtomic(join(root, 'TASKS.html'), renderTasksHtml(root, records, plan, now, projectName, todos, status))
-    writeFileAtomic(planMdPath(root), renderPlanMarkdown(plan))
-    return { plan, todos, tasksMd: tasksMdPath(root), tasksHtml: join(root, 'TASKS.html'), planMd: planMdPath(root) }
+  return withLock(renderLockPath(root), () => {
+    writeFileAtomic(tasksMdPath(root), renderTasksMarkdown(root, records, now, todos, status))
+    writeFileAtomic(join(root, 'TASKS.html'), renderTasksHtml(root, records, now, projectName, todos, status))
+    return { todos, tasksMd: tasksMdPath(root), tasksHtml: join(root, 'TASKS.html') }
   })
 }

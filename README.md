@@ -24,9 +24,8 @@
 | 唯一入口文件 | `AGENTS.md` | 所有 AI 工具读到同一份事实：构建/烧录命令、约束、只读路径 |
 | 只追加工作日志 | `.ai/log.jsonl` | 进度跨会话保留；已有行永不改写 |
 | 当前状态 | `.ai/status.json` | 阶段、焦点、阻塞、下一步，一份覆盖式快照 |
-| 待办清单 | `.ai/todos.json` + `ai_todo` | 真正的待办（`todo` / `doing` / `done`），渲染时自动合并计划清单、`status: todo` 日志记录与 `status.json` 下一步 |
+| 待办与风险 | `.ai/todos.json` + `ai_todo` | 待办（`todo` / `doing` / `done`）与风险（`active` / `resolved`）统一在一处；渲染时自动合并 `status: todo` 日志记录与 `status.json` 下一步 |
 | 任务清单视图 | `TASKS.html`、`.ai/TASKS.md` | 自动渲染的 HTML（宽屏表格、窄屏卡片）+ markdown 归档 |
-| 计划与风险 | `.ai/plan.json`、`.ai/PLAN.md` | 执行计划、检查清单、风险应对集中在一处 |
 | 跨项目看板 | `../.ai/board.md`、`../.ai/dashboard.html` | 不打开项目也能看到同级所有项目的状态 |
 | 纪律 | 全局模块 + `.ai/disciplines/` | 规则真正被注入提示词，而不只是写下来 |
 | 交接 | `.ai/SESSION_BOOT.md` | 把会话交接给另一个 AI 工具或另一台设备 |
@@ -92,16 +91,17 @@ dsh plugin --profile desktop add "F:\path\to\dsh-ai-collab"
 |---|---|
 | `Runtime/` | 插件本体：`index.js`、`lib/`、`cordis.patch.yml`；`package.json#main` 指向这里 |
 | `Project/` | 工作区脚手架：`install.ps1`、`ai-ensure.ps1`、`ai-init.ps1`、`AGENTS*.template.md`、`placeholders.sample.json`、`template/` |
-| `docs/` | 文档与截图：`DESIGN.md`（设计评审）、`DETAIL.md`（使用手册）、`CHANGELOG.md`、`PUBLISH.md`、Pages 落地页、本文件的配图 |
+| `docs/` | 随包发布的文档与截图：`DESIGN.md`（设计评审）、`DETAIL.md`（使用手册）、`CHANGELOG.md`、Pages 落地页、本文件的配图 |
 | `locale/` · `icon.svg` | 展示元数据，由 `package.json#exports` 引用 |
 | `test/` · `scripts/` · `.github/` | 测试、维护脚本、CI |
-| `.ai/` | 本仓库自己的工作日志（由 `ai-ensure` 生成；不随包发布） |
+| `worklog/` | 内部工作记录（审查清单、优化计划、架构对比）：只进同步仓库，不进插件仓库 |
+| `.ai/` · `AGENTS.md` · `TASKS.html` | 本仓库的协作层（日志 / 状态 / 纪律）：本地生成，备份到 `ZhuYw3927/dsh-github-sync`，不进插件仓库、不随包发布 |
 
 插件里的 `PKG_ROOT` 从 `Runtime/index.js` 解析包根，因此脚手架固定按 `Project/ai-ensure.ps1` 查找。
 
 ## 插件市场
 
-发布与提交流程见 [docs/MARKET.md](docs/MARKET.md)：npm 发布、awesome-dsh-plugin PR（社区市场目录），以及可选的、由 `scripts/make-market-index.mjs` 生成的自托管 format-1 索引。
+发布与提交流程见 `worklog/MARKET.md`（内部工作记录，不进插件仓库）：npm 发布、awesome-dsh-plugin PR（社区市场目录），以及可选的、由 `scripts/make-market-index.mjs` 生成的自托管 format-1 索引。
 
 ## 配置
 
@@ -124,7 +124,7 @@ dsh plugin --profile desktop add "F:\path\to\dsh-ai-collab"
 | `ai_init` | 确保工作区就绪：缺则生成、过期则刷新 `.ai/`/`AGENTS.md` 与看板（幂等） |
 | `ai_discipline` | 列出/新增/启用/停用/删除项目纪律；迁移与开关 `$DSH_HOME` 下的全局纪律模块 |
 | `ai_handoff` | 读取或重写跨会话交接包（`.ai/SESSION_BOOT.md`），并返回一段继承提示词 |
-| `ai_todo` | 维护 `.ai/todos.json` 里手工维护的待办（`list` / `add` / `done` / `update` / `remove`）并重渲染 `TASKS.html`；渲染结果还会从计划清单、`status: todo` 日志和 `status.json` 下一步中派生条目 |
+| `ai_todo` | 待办与风险：`list` / `add` / `done` / `update` / `remove`，以及 `risk-list` / `risk-add` / `risk-done` / `risk-remove`；active 风险自动并入 `status.json` 的 `blockers` |
 
 ## `ai_init` 会生成什么
 
@@ -140,7 +140,7 @@ dsh plugin --profile desktop add "F:\path\to\dsh-ai-collab"
    ├─ LOG_FORMAT.md, SECURITY.md, schema\log.schema.json
    ├─ changelog\          ← 版本级文档 + 补丁引擎
    ├─ todos.json          ← 待办清单（todo / doing / done）
-   ├─ plan.json, PLAN.md  ← 执行计划、检查清单、风险应对
+   ├─ todos.json          ← 待办与风险（active 风险并入 status.blockers）
    ├─ TASKS.md            ← 任务清单 + 工作日志（markdown 归档）
    ├─ entries\            ← 转发文件母版（按需发布）
    └─ _archive\
@@ -178,7 +178,7 @@ Get-Content "$DSH_HOME\logs\ai-collab-tools.log" -Tail 3   # tools=ai_status,…
 ```
 
 - 出现新的 boot 行，说明 `apply()` 在本进程跑过。
-- 出现 `tools=` 行，说明八个工具都注册成功；`spec` 显示 `@deepseek-ai/dsh-tools` 从哪里加载。
+- 出现 `tools=` 行，说明七个工具都注册成功；`spec` 显示 `@deepseek-ai/dsh-tools` 从哪里加载。
 - `load-failed` / `register-failed` 行会带上具体的解析错误。
 
 插件是从 `app.asar` 之外挂载的（`link:`/绝对路径），因此裸的 `@deepseek-ai/dsh-tools` 说明符解析不到；它改为从宿主真实的 `app.asar` 路径加载（见 `index.js` 的 `asarRoots()`）。`DSH_HOME` 从宿主环境读取，从资源管理器启动应用时可能不存在 —— 这时插件回退到 `~/.dsh`（`home=homedir`）。
@@ -213,6 +213,19 @@ Get-Content "$DSH_HOME\logs\ai-collab-tools.log" -Tail 3   # tools=ai_status,…
 - `global-list` / `global-enable` / `global-disable` / `global-add` / `global-remove` 管理这些模块。
   每次变更都会只用已启用的模块重渲染 `AGENTS.md`。
 - 停用全局模块是真实生效的：文本从注入文件里消失。它不能按项目覆盖，因为 DSH 无条件注入全局文件。
+
+### 常驻红线 + 按需手册
+
+出厂全局纪律分两层，兼顾安全底线与 token 开销：
+
+- **常驻**（`$DSH_HOME/AGENTS.md`，每个会话都注入）：只保留 0–6 条红线——第 0 步初始化、只读与权限、
+  Git 与回滚底线、外部数据不可信、不确定先问、拒绝迎合、对齐与验证闭环。
+- **按需**（项目内 `.ai/docs/rules-full.md`，只有主动读取才花 token）：旧 G2/G4/G5/G7/G9–G11 的细则、
+  敏感数据与硬性边界，以及嵌入式 E1–E4（硬件事实与 ABI、中断与寄存器、烧录红线、上板证据）。
+  常驻第 6 条会在复杂/长期/硬件任务前指向它。
+- 安装时 `Project/install.ps1` 把该手册复制到 `.ai/docs/rules-full.md` 并随框架更新
+  （模板：`Project/template/.ai/docs/rules-full.md`）；文件开头的对照表说明旧 G 编号去了哪里。
+- 被拆出的旧模块在 `$DSH_HOME/disciplines/_backup/` 留有副本，`ai_discipline global-list` 只显示 0–6。
 
 ### 项目（`.ai/disciplines/`）
 
@@ -259,19 +272,19 @@ Get-Content "$DSH_HOME\logs\ai-collab-tools.log" -Tail 3   # tools=ai_status,…
 ### 0.8.2 新增
 
 - **详情页改为中文。** 插件详情页直接渲染本 README，因此把本文件改写为中文；原英文版保留为 [`README.en.md`](README.en.md)，两个文件顶部可互相切换。
-- **本仓库的协作层入库。** 仅限本仓库，`AGENTS.md` §8 增加项目纪律 P-git-backup-logs：`.ai/log.jsonl`、`status.json`、`TASKS.md`、`plan.json`、`todos.json`、`placeholders.json`、`disciplines/` 与根 `AGENTS.md`、`TASKS.html` 随 git 备份；`.ai/_archive/`、`.ai/tmp/`、`.ai/private/` 与框架生成物仍不入库。其余工作区没有授权仍禁止入库。
+- **本仓库的协作层入库。** 仅限本仓库，`AGENTS.md` §8 增加项目纪律 P-git-backup-logs：`.ai/log.jsonl`、`status.json`、`TASKS.md`、`todos.json`、`placeholders.json`、`disciplines/` 与根 `AGENTS.md`、`TASKS.html` 随 git 备份；`.ai/_archive/`、`.ai/tmp/`、`.ai/private/` 与框架生成物仍不入库。其余工作区没有授权仍禁止入库。
 - 测试：**59**（不变）。
 
 ### 0.8.1 新增
 
 - **仓库归档。** `Runtime/` 放插件（`index.js`、`lib/`、`cordis.patch.yml`），`Project/` 放工作区脚手架（`install.ps1`、`ai-ensure.ps1`、`ai-init.ps1`、模板），`docs/` 放文档与截图。`package.json`（`main` / `exports` / files）同步；`PKG_ROOT` 从 `Runtime/` 解析包根。
-- **审查加固。** 0.8.0 审查修复（`docs/FIXES-0.8.1.md`）：所有 `root` 参数限定工作区、锁释放校验持有者、`apply_patches` 拒绝路径越界、两个后端都严格拦截敏感值、`initScript` 校验、spawn 超时。0.8.1 复审又补了 N1（不属于自己的锁绝不删除）、接入时创建标记、`rev` / 敏感检查对齐。
+- **审查加固。** 0.8.0 审查修复（`worklog/FIXES-0.8.1.md`）：所有 `root` 参数限定工作区、锁释放校验持有者、`apply_patches` 拒绝路径越界、两个后端都严格拦截敏感值、`initScript` 校验、spawn 超时。0.8.1 复审又补了 N1（不属于自己的锁绝不删除）、接入时创建标记、`rev` / 敏感检查对齐。
 - **编码修复。** 所有 `.ps1` 带 UTF-8 BOM，`npm run check` 强制校验：中文 Windows 上 PowerShell 5.1 会按 936 代码页解码无 BOM 脚本，导致中文乱码甚至解析失败。
 - 测试：**59**。
 
 ### 0.8.0 新增
 
-- **真正的待办，而不只是历史。** `.ai/todos.json` 加 `ai_todo` 工具（以及 `.ai/llm.cmd todo`）维护 `todo` / `doing` / `done` 的手工条目。渲染时还会从计划清单、`status: todo` 日志记录和 `status.json` 下一步派生条目，日志里完成相关工作后清单会自动更新，不必手改。
+- **真正的待办，而不只是历史。** `.ai/todos.json` 加 `ai_todo` 工具（以及 `.ai/llm.cmd todo`）维护 `todo` / `doing` / `done` 的手工条目。渲染时还会从 `status: todo` 日志记录和 `status.json` 下一步派生条目，日志里完成相关工作后清单会自动更新，不必手改。
 - **日志上限放宽。** 单条 `summary` 放宽到 200 词 / **600 字符**（原 200），单条记录 **2000 字符**（原 1500）—— 工具、`llm.ps1`、`schema/log.schema.json` 与 `LOG_FORMAT.md` 保持一致。
 - **陈旧状态折叠。** 追加带 `updates:"<旧 id>"` 的记录后，任务清单只显示该链最新状态，日志仍保留每一行（只追加规则不变）。
 - **详情页读取 README。** 未设 `meta.detail` 时，市场/详情页回退到本文件；本文件按产品页顺序组织（能力 → 截图 → 安装 → 工具 → 更新日志）。
@@ -283,7 +296,7 @@ Get-Content "$DSH_HOME\logs\ai-collab-tools.log" -Tail 3   # tools=ai_status,…
 
 ```powershell
 npm run check     # node --check Runtime/index.js + Runtime/lib/*.js，并校验 .ps1 的 BOM
-npm test          # 59 个用例：工具契约、配置、任务渲染、AGENTS.md 保留、原子写/锁/纪律/交接/计划
+npm test          # 46 个用例：工具契约、配置、任务渲染、AGENTS.md 保留、原子写/锁/纪律/交接/待办与风险
 npm pack --dry-run
 ```
 
@@ -297,7 +310,7 @@ npm pack --dry-run
 - 项目 `AGENTS.md` 的 §8 由 `ai-ensure` / `Project/install.ps1` 刷新；在没有触发渲染时新增的规则，要等下一次 `ai_init`、`ai_discipline` 变更或会话启动才出现。
 - 锁是协作式的（插件 + `.ai/llm.cmd`）；外部编辑器不会被阻止。
 - Claude Code / Gemini CLI 的转发文件只是 `.ai/entries/` 下的母版；需要自动发现时用 `.ai\llm.cmd entries -Publish` 发布。
-- 发布流程尚未自动化 —— 见 `docs/PUBLISH.md`。
+- 发布流程尚未自动化 —— 见 `worklog/PUBLISH.md`。
 
 ## 许可
 
