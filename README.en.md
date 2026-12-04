@@ -15,7 +15,7 @@ The point: any AI tool working in the repo (DSH, Claude Code, Cursor, Copilot, C
 
 > **Visual introduction (中文):** <https://ZhuYw3927.github.io/dsh-ai-collab/>
 
-> Status: **0.8.2, experimental**. Published on npm as [`dsh-ai-collab`](https://www.npmjs.com/package/dsh-ai-collab) and listed in the community plugin market — see [Known limitations](#known-limitations).
+> Status: **0.9.0, experimental**. Published on npm as [`dsh-ai-collab`](https://www.npmjs.com/package/dsh-ai-collab) and listed in the community plugin market — see [Known limitations](#known-limitations).
 
 ## What it does
 
@@ -295,6 +295,18 @@ get the mandatory "step 0" behaviour in every session:
   `global-disable` / `global-enable` to switch individual sections off or on.
 
 ## Release notes
+
+### What's new in 0.9.0
+
+- **`ai_plan` removed.** The 0.8.x `plan.json` / `PLAN.md` files and the plan/checklist/risk panels are
+  gone: checklists are now plain `ai_todo` items, risks live in `.ai/todos.json` (version 2, `risk-add` /
+  `risk-done`), and active risks still merge into `status.json#blockers`. Eight tools became seven.
+- **Leaner repository.** `.ai/`, the root `AGENTS.md`, `TASKS.html` and internal work notes are no longer
+  committed here; they are backed up to `ZhuYw3927/dsh-github-sync`. `docs/` keeps shipped docs only, so
+  `npm pack` cannot leak the collaboration layer.
+- **History scrubbed.** The repository history was rewritten with `git filter-repo` to drop those internal
+  paths and local path strings.
+- **Tests: 46.** Fourteen plan tests removed, one risk test added.
 
 ### What's new in 0.8.2
 

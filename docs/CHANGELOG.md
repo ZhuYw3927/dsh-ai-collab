@@ -1,8 +1,6 @@
 # Changelog
 
-## Unreleased
-
-### 0.9.0 开发中（未发布）
+## 0.9.0 (2026-12-04)
 
 - 移除 `ai_plan` 工具与 `.ai/plan.json` / `.ai/PLAN.md`：计划清单由 `ai_todo` 的待办承担，
   `risks` 并入 `.ai/todos.json`（version 2），active 风险仍自动合并进 `status.json` → `blockers`；

@@ -15,7 +15,7 @@
 
 > **可视化介绍：** <https://ZhuYw3927.github.io/dsh-ai-collab/>
 
-> 状态：**0.8.2，实验性**。已发布到 npm：[`dsh-ai-collab`](https://www.npmjs.com/package/dsh-ai-collab)，并收录在社区插件市场 —— 已知限制见[文末](#已知限制)。
+> 状态：**0.9.0，实验性**。已发布到 npm：[`dsh-ai-collab`](https://www.npmjs.com/package/dsh-ai-collab)，并收录在社区插件市场 —— 已知限制见[文末](#已知限制)。
 
 ## 它能做什么
 
@@ -268,6 +268,17 @@ Get-Content "$DSH_HOME\logs\ai-collab-tools.log" -Tail 3   # tools=ai_status,…
 - **已有 `AGENTS.md`**：调用 `ai_discipline` 的 `action:"global-migrate"`。它会先备份文件，拆成 `$DSH_HOME/disciplines/gN.md` + `disciplines.json`，再把 `AGENTS.md` 重写成“一行标记 + 原文（逐字节一致）”。之后用 `global-disable` / `global-enable` 逐个开关小节。
 
 ## 更新日志
+
+### 0.9.0 新增
+
+- **移除 `ai_plan`。** 0.8.x 的 `plan.json`/`PLAN.md` 与“计划 / 检查清单 / 风险”三块面板一并删除：
+  计划清单由 `ai_todo` 的待办承担，风险并入 `.ai/todos.json`（version 2，`risk-add` / `risk-done`），
+  active 风险仍自动合并进 `status.json` 的 `blockers`。工具数 8 → 7。
+- **插件仓库瘦身。** `.ai/`、根 `AGENTS.md`、`TASKS.html` 与内部工作记录不再提交进本仓库，
+  改由同步仓库 `ZhuYw3927/dsh-github-sync` 备份；`docs/` 只保留随包发布的文档，
+  `npm pack` 不会再带出协作层与工作记录。
+- **历史脱敏。** 仓库历史用 `git filter-repo` 重写，移除上述内部路径与本机路径字符串。
+- **测试 46 → 46。** 删除 14 个 plan 用例、新增 1 个风险用例，其余随工具移除同步调整。
 
 ### 0.8.2 新增
 
