@@ -148,7 +148,7 @@ $ActionEnum = @('task_start', 'task_done', 'fix', 'diagnosis', 'build', 'commit'
 $StatusEnum = @('ok', 'partial', 'blocked', 'todo', 'failed')
 $ActorEnum = @('ai', 'human', 'system')
 
-$SensitivePattern = 'password|passwd|pwd|token|secret|apikey|api_key|BEGIN [A-Z ]*PRIVATE KEY|密码|口令|密钥|://[^/\s:]+:[^/\s@]+@'
+$SensitivePattern = '(?i)(password|passwd|pwd|secret|token|apikey|api[_-]?key)\s*[:=：＝]\s*\S{4,}|(密码|口令|密钥)\s*[:=：＝]|BEGIN [A-Z ]*PRIVATE KEY|://[^/\s:]+:[^/\s@]+@'
 
 # 与 Runtime/lib/sensitive.js 的 STRICT 规则一致：写入路径只拦"像真值"的写法，
 # 避免把"减少固定 Token 税"这类散文误判。真实值放 .ai\private\ 后只写键名。
