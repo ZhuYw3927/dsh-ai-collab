@@ -288,7 +288,7 @@ TASKS.html 的待办列表合并三个来源：手工 `todos.json`、`status: to
 | 无 DSH 环境 | `Project/ai-ensure.ps1` + `.ai/llm.cmd`（status/tail/add/check/board/todo/tasks） | Windows PowerShell 5.1 |
 
 全局纪律（`$DSH_HOME/AGENTS.md`，由 `ai_discipline global-*` 管理）随每个会话注入；
-项目纪律启用后内联进 AGENTS.md §8，停用只保留清单行。全局模块无法对单个项目关闭——已知限制。
+项目纪律默认启用即内联进 AGENTS.md §8；声明为按需（`mode: indexed` + `trigger`）的规则只在 §8 保留清单行与"触发前必读"索引，正文留在 `.ai/disciplines/rules/`，`ai_check` 会审计漂移；停用只保留清单行。全局模块无法对单个项目关闭——已知限制。
 
 ## 10. 已知限制与风险（审查重点）
 

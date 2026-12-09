@@ -287,8 +287,8 @@ The factory global disciplines come in two tiers:
 The bundle ships tools and workspace scaffolding, not a user-level instruction file. Two ways to
 get the mandatory "step 0" behaviour in every session:
 
-- **Fresh machine**: copy [`Project/AGENTS.global.template.md`](Project/AGENTS.global.template.md) to
-  `$DSH_HOME/AGENTS.md`.
+- **Fresh machine**: add the modules with `ai_discipline` `global-add` (when the file is missing
+  the plugin creates and backs up `$DSH_HOME/AGENTS.md`), or copy that file from a configured machine.
 - **Existing `AGENTS.md`**: call `ai_discipline` with `action:"global-migrate"`. It backs up the
   file, splits it into `$DSH_HOME/disciplines/gN.md` + `disciplines.json`, and rewrites
   `AGENTS.md` as a single marker plus the original text (byte-for-byte). Then use

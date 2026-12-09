@@ -264,7 +264,7 @@ Get-Content "$DSH_HOME\logs\ai-collab-tools.log" -Tail 3   # tools=ai_status,…
 
 本 bundle 提供的是工具与工作区脚手架，不是一个用户级指令文件。想在每个会话都获得强制的“第 0 步”行为，有两条路：
 
-- **新机器**：把 [`Project/AGENTS.global.template.md`](Project/AGENTS.global.template.md) 复制为 `$DSH_HOME/AGENTS.md`。
+- **新机器**：用 `ai_discipline` 的 `global-add` 逐条建立 —— `$DSH_HOME/AGENTS.md` 不存在时插件会直接生成并备份；也可以从一台已配置的机器复制该文件。
 - **已有 `AGENTS.md`**：调用 `ai_discipline` 的 `action:"global-migrate"`。它会先备份文件，拆成 `$DSH_HOME/disciplines/gN.md` + `disciplines.json`，再把 `AGENTS.md` 重写成“一行标记 + 原文（逐字节一致）”。之后用 `global-disable` / `global-enable` 逐个开关小节。
 
 ## 更新日志

@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- Doc: AGENTS.md slimmed from 11.2 KB to ~7.4 KB total (generated 6.6 KB, user 0.7 KB): hot section
+  rewritten (3 commands, one-line touch table, single build-verify line), the project user region became a
+  fact card and its long text moved to .ai/docs/project-overview.md.
+- Doc: new on-demand handbooks `docs/workflow.md`, `docs/build-release.md`, `docs/integrations.md` and
+  `docs/agents-slimming.md`; they ship with the scaffold and are listed in the AGENTS.md touch table.
+- Feat: disciplines support `mode: indexed` + `trigger`, so a project rule keeps only its summary row and
+  trigger line in AGENTS.md §8 while the full text stays in `.ai/disciplines/rules/`; `ai_check` audits it.
+- Feat: `.ai/scripts/slim-agents-user.mjs` (dry-run by default) shrinks a project's user region and moves the
+  long text into `.ai/docs/project-overview.md`; it never runs across workspaces automatically.
+- Chore: the AGENTS template no longer hardcodes a build command and drops the `IF:BUILD` blocks; the
+  project supplies one `BUILD_VERIFY` line instead.
+
 ## 0.9.2 (2026-12-04)
 
 - Docs: the detail page (README) and shipped docs no longer contain private backup-repository addresses;

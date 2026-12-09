@@ -1,0 +1,45 @@
+# 协作层工作流（按需查阅）
+
+> 本文件是 `AGENTS.md` 的补充，不进常驻提示词。涉及接入、权限表、升级、迁移、回滚时查这里。
+> 路径约定：`<项目根>` 指当前工作区；`$DSH_HOME` 指 DSH 用户数据目录（`$env:DSH_HOME`）。
+
+## 1. 三个入口
+
+| 场景 | 命令 | 说明 |
+|---|---|---|
+| 每个会话第 0 步 | `& "$env:DSH_HOME\tools\ai-ensure.ps1" -Root "<项目根>"` | 幂等：缺失则接入、模板有更新则升级、看板过期则刷新 |
+| 首次接入 / 重新渲染 | `& "<框架目录>\install.ps1" -ProjectRoot "<项目根>" -Placeholders "<项目根>\.ai\placeholders.json"` | 不带 `-Force` 时内容未变的文件不动；`-WhatIf` 只演练 |
+| 小步打补丁 | `& .ai\changelog\patches\apply_patches.ps1 -Root "<项目根>" -Patch <名>.json` | 补丁只作用于本项目 |
+
+`ai-ensure` 输出一行 JSON：`adopted`（是否新建）、`changed`（刷新了哪些视图）、`reason`。
+`{"adopted":false,"reason":"not-project"}` 表示临时/系统目录，不要接入。
+
+## 2. 权限表（§3）
+
+§3 是**默认只读**的例外清单：只有表里标为"可改"的路径允许写。
+
+- 需要写未列出的初始文件时：先说明原因与影响范围 → 取得用户确认 → 把该路径加进 §3（或 `.ai\placeholders.json` 的 `PERM_TABLE`）→ 重渲染 → 再动手。
+- 受委托的新文件（用户让你新建的）直接可写，但收工日志里要写明。
+- `.ai\`、`AGENTS.md` 永远可改；`log.jsonl` 只追加，写错用 `action:"correction"` 新增一条。
+
+## 3. 模板升级与 framework-hash
+
+- `.ai\framework-hash` 记录**框架文件清单**（`.ai\llm.ps1`、`llm.cmd`、`LOG_FORMAT.md`、`SECURITY.md`、`schema\log.schema.json`、`docs\rules-full.md`、`docs\workflow.md`、`docs\build-release.md`、`docs\integrations.md`、`docs\agents-slimming.md`、`scripts\slim-agents-user.mjs`、`scripts\measure-agents.mjs`）的合并 hash。
+- `ai-ensure` 发现 hash 不一致 → 重跑 install 只更新框架文件，**不动** `placeholders.json`、`log.jsonl`、`status.json`、`changelog/`。
+- 升级后看 `AGENTS.md` 的 `框架版本` 行与 `git diff`；有疑问用 `.ai\backups\` 里最近的 AGENTS 备份对比。
+
+## 4. 两区约定
+
+- `generated` 区由模板渲染，**手改会被下次覆盖**；要改模板内容，改 `install.ps1` / `AGENTS.template.md` 后再渲染。
+- `user` 区由项目自己维护（项目事实、约束、决策），自动化只保留、不改写、不删除。
+- 没有分区标记的 AGENTS.md 视为项目自有文件，自动化只写 `.ai\AGENTS.generated.md` 作参考。
+
+## 5. 迁移与回滚
+
+- 目录重排（把源码/文档移进 `Project/`、`docs/` 之类的归档目录）后必须同步：`package.json` 的 `files`/`main`、入口脚本对包根的定位、README 链接、CI 路径、测试 import。
+- 回滚：单个提交用 `git revert <sha>`；整体回滚前先 `git bundle` 备份，并说明影响范围。
+- 升级失败保留现场：不要立刻重跑覆盖，先看 `.ai\backups\` 与 `git status`。
+
+## 6. 多工具转发
+
+项目根只放 `AGENTS.md`，不长期驻留 `CLAUDE.md` / `GEMINI.md`；只认固定文件名的工具见 `docs\integrations.md`。

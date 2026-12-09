@@ -166,6 +166,7 @@ else {
 $map['NOW'] = (Get-Date).ToString('yyyy-MM-ddTHH:mm:sszzz')
 if (-not $map.ContainsKey('PROJECT_ROOT')) { $map['PROJECT_ROOT'] = $ProjectRoot }
 if (-not $map.ContainsKey('PROJECT_NAME')) { $map['PROJECT_NAME'] = (Split-Path -Leaf $ProjectRoot) }
+if (-not $map.ContainsKey('BUILD_VERIFY')) { $map['BUILD_VERIFY'] = '先跑项目自带的检查命令（如 npm run check 或编译），再跑全量测试并记录用例数' }
 
 # ---------- 1. .ai 骨架 ----------
 $dstLlm = Join-Path $ProjectRoot '.ai'
@@ -173,12 +174,12 @@ $tplLlm = Join-Path $here 'template\.ai'
 if (-not (Test-Path -LiteralPath $tplLlm)) { Fail "模板缺失: $tplLlm" }
 
 New-Item -ItemType Directory -Force -Path $dstLlm | Out-Null
-foreach ($sub in @('schema', 'changelog', 'changelog\patches', '_archive', 'docs')) {
+foreach ($sub in @('schema', 'changelog', 'changelog\patches', '_archive', 'docs', 'scripts')) {
     New-Item -ItemType Directory -Force -Path (Join-Path $dstLlm $sub) | Out-Null
 }
 
 # 框架自有文件：总是更新
-foreach ($rel in @('LOG_FORMAT.md', 'SECURITY.md', 'llm.ps1', 'llm.cmd', 'schema\log.schema.json', 'docs\rules-full.md')) {
+foreach ($rel in @('LOG_FORMAT.md', 'SECURITY.md', 'llm.ps1', 'llm.cmd', 'schema\log.schema.json', 'docs\rules-full.md', 'docs\workflow.md', 'docs\build-release.md', 'docs\integrations.md', 'docs\agents-slimming.md', 'scripts\slim-agents-user.mjs', 'scripts\measure-agents.mjs')) {
     $src = Join-Path $tplLlm $rel
     $dst = Join-Path $dstLlm $rel
     Copy-Item -LiteralPath $src -Destination $dst -Force
@@ -246,6 +247,7 @@ function Get-DisciplineSection([string]$Root) {
     [void]$table.Add('| 编号 | 范围 | 纪律 | 状态 | 来源 |')
     [void]$table.Add('|---|---|---|---|---|')
     $rules = New-Object System.Collections.ArrayList
+    $indexed = New-Object System.Collections.ArrayList
     $count = 0
 
     $globalReg = Join-Path $dshHome 'disciplines\disciplines.json'
@@ -273,11 +275,17 @@ function Get-DisciplineSection([string]$Root) {
             $disp = 'P-' + ($id -replace '^p-', '')
             $title = ([string]$r.title) -replace '\|', '\|'
             $enabled = ($r.enabled -ne $false)
-            $state = if ($enabled) { '启用' } else { '停用' }
+            $mode = if ([string]$r.mode -eq 'indexed') { 'indexed' } else { 'inline' }
+            $state = if (-not $enabled) { '停用' } elseif ($mode -eq 'indexed') { '启用·按需' } else { '启用' }
             $file = if ($r.file) { [string]$r.file } else { "$id.md" }
             $src = '.ai\disciplines\rules\' + ($file -replace '/', '\')
             [void]$table.Add(('| {0} | 项目 | {1} | {2} | `{3}` |' -f $disp, $title, $state, $src))
-            if ($enabled) {
+            if ($enabled -and $mode -eq 'indexed') {
+                $trigger = ([string]$r.trigger).Trim()
+                if ([string]::IsNullOrWhiteSpace($trigger)) { $trigger = '相关任务' }
+                [void]$indexed.Add(('- **{0} · {1}** — {2}前必读：`{3}`' -f $disp, $title, $trigger, $src))
+            }
+            elseif ($enabled) {
                 $bodyPath = Join-Path $projRules $file
                 if (Test-Path -LiteralPath $bodyPath) {
                     $body = (Read-Utf8 $bodyPath).Trim()
@@ -289,6 +297,7 @@ function Get-DisciplineSection([string]$Root) {
         }
     }
 
+    if ($indexed.Count -gt 0) { [void]$rules.Add("### 按需纪律（正文不进常驻，触发前必读）`n`n" + ($indexed -join "`n")) }
     if ($count -eq 0) { [void]$table.Add('| — | — | （暂无纪律清单） | — | — |') }
     if ($rules.Count -eq 0) { [void]$rules.Add('（暂无启用的项目纪律）') }
     return @{ Table = ($table -join "`n"); Rules = ($rules -join "`n`n") }

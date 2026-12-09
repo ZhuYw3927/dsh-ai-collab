@@ -136,7 +136,7 @@ export function renderSessionBoot(packet) {
   } else {
     lines.push(`- 全局：${packet.disciplines.global} 个模块（${packet.disciplines.globalEnabled} 个启用），见 \`$DSH_HOME\\AGENTS.md\` 与 \`$DSH_HOME\\disciplines\\\`。`)
     lines.push(`- 项目：${packet.disciplines.project} 条规则（${packet.disciplines.projectEnabled} 条启用），见 \`.ai\\disciplines\\\` 与 \`AGENTS.md\` §8。`)
-    lines.push('- 按项目卸载的全局纪律不会被 DSH 强制执行；项目规则只有“启用并内联”才真正生效。')
+    lines.push('- 全局纪律只有“启用”的模块会被 DSH 注入；项目纪律按 `mode` 生效：`inline` 正文写进 §8，`indexed` 正文留在 `.ai\\disciplines\\rules/`、§8 只列触发条件，读后同样生效。')
   }
   lines.push('', '## 5. 交接提示', '')
   const open = s?.next?.length ? s.next : []

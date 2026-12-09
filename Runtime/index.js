@@ -751,7 +751,7 @@ function registerTools(ctx, opts, defineTool, spec) {
       action: {
         type: 'string', required: true,
         enum: [
-          'list', 'add', 'enable', 'disable', 'remove',
+          'list', 'add', 'update', 'enable', 'disable', 'remove',
           'global-list', 'global-migrate', 'global-add', 'global-enable', 'global-disable', 'global-remove',
         ],
         description: '项目动作直接改 .ai\\disciplines\\ 并重渲染 §8；global-* 动作改 $DSH_HOME\\disciplines\\ 并重写全局 AGENTS.md。',
@@ -760,6 +760,8 @@ function registerTools(ctx, opts, defineTool, spec) {
       title: { type: 'string', description: 'add / global-add 的标题' },
       body: { type: 'string', description: 'add / global-add 的规则正文（Markdown）' },
       priority: { type: 'number', description: '排序权重，越小越靠前' },
+      mode: { type: 'string', enum: ['inline', 'indexed'], description: 'add / update：inline（默认）正文进 §8；indexed 只留索引行，正文按触发条件查阅' },
+      trigger: { type: 'string', description: 'indexed 模式必填：什么场景/task 前必须读该纪律正文' },
       force: { type: 'boolean', description: 'global-migrate 时重建已存在的模块（先备份）' },
       root: { type: 'string', description: '目标工作区，缺省为会话 cwd' },
       allowOutsideWorkspace: { type: 'boolean', description: '允许 root 落在会话工作区之外（跨工作区汇总用；写入类操作默认拒绝）' },
@@ -778,28 +780,37 @@ function registerTools(ctx, opts, defineTool, spec) {
       }
 
       // ---------- project rules ----------
-      if (['add', 'enable', 'disable', 'remove'].includes(action)) {
+      if (['add', 'update', 'enable', 'disable', 'remove'].includes(action)) {
         const registry = normaliseRegistry(readJson(projectRegistryPath(r)) ?? {}, 'project')
         const rules = registry.rules
         let target = null
-        if (action === 'risk-list') {
-        const todos = readTodos(r)
-        return { root: r, risks: todos.risks, active: activeRiskTitles(todos) }
-      }
+        const wantMode = args?.mode === 'indexed' ? 'indexed' : args?.mode === 'inline' ? 'inline' : ''
+        const wantTrigger = String(args?.trigger ?? '').trim()
 
-      if (action === 'add') {
+        if (action === 'add') {
           if (!ID_RE.test(id)) throw new Error('id 必须为 2–41 位小写字母/数字/连字符')
           if (!String(args?.title ?? '').trim()) throw new Error('add 需要 title')
           if (!String(args?.body ?? '').trim()) throw new Error('add 需要 body')
           if (rules.some((x) => x.id === id)) throw new Error(`项目纪律已存在: ${id}`)
+          if (wantMode === 'indexed' && !wantTrigger) throw new Error('indexed 模式必须同时给 trigger（什么任务前必读）')
           mkdirSync(projectRulesDir(r), { recursive: true })
           writeFileAtomic(join(projectRulesDir(r), `${id}.md`), `${String(args.body).trim()}\n`)
           target = {
             id, title: String(args.title).trim(), enabled: true,
             priority: Number.isFinite(Number(args?.priority)) ? Number(args.priority) : rules.length * 10,
             file: `${id}.md`, description: '',
+            mode: wantMode || 'inline', trigger: wantTrigger,
           }
           rules.push(target)
+        } else if (action === 'update') {
+          target = rules.find((x) => x.id === id)
+          if (!target) throw new Error(`项目纪律不存在: ${id}`)
+          if (String(args?.title ?? '').trim()) target.title = String(args.title).trim()
+          if (Number.isFinite(Number(args?.priority))) target.priority = Number(args.priority)
+          if (wantMode) target.mode = wantMode
+          if (wantTrigger) target.trigger = wantTrigger
+          if (target.mode === 'indexed' && !String(target.trigger ?? '').trim()) throw new Error('indexed 模式必须同时给 trigger')
+          if (String(args?.body ?? '').trim()) writeFileAtomic(join(projectRulesDir(r), target.file), `${String(args.body).trim()}\n`)
         } else {
           target = rules.find((x) => x.id === id)
           if (!target) throw new Error(`项目纪律不存在: ${id}`)

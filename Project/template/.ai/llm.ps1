@@ -293,7 +293,7 @@ function Split-ListArgs([string[]]$Items) {
     $out = @()
     foreach ($item in @($Items)) {
         if ([string]::IsNullOrWhiteSpace($item)) { continue }
-        foreach ($part in ($item -split ',')) {
+        foreach ($part in ([regex]::Split($item, '(?<!\d),(?!\d)'))) {
             $p = $part.Trim()
             if ($p -ne '') { $out += $p }
         }

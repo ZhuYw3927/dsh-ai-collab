@@ -46,7 +46,8 @@ $llmCmd = Join-Path $ai 'llm.cmd'
 $agents = Join-Path $Root 'AGENTS.md'
 $installer = Join-Path $Framework 'install.ps1'
 $init = Join-Path $PSScriptRoot 'ai-init.ps1'
-$templateLlm = Join-Path $Framework 'template\.ai\llm.ps1'
+$templateDir = Join-Path $Framework 'template\.ai'
+$templateLlm = Join-Path $templateDir 'llm.ps1'
 $templateAgents = Join-Path $Framework 'AGENTS.template.md'
 $hashMarker = Join-Path $ai 'framework-hash'
 
@@ -106,12 +107,20 @@ if (-not $ph) {
 }
 
 # ---------- 3. 框架副本 / AGENTS 同步 ----------
-$needFiles = $false
-if (Test-Path -LiteralPath $templateLlm) {
-    $currentHash = (Get-FileHash -LiteralPath $templateLlm -Algorithm SHA256).Hash
-    if (Test-Path -LiteralPath $templateAgents) {
-        $currentHash += '-' + (Get-FileHash -LiteralPath $templateAgents -Algorithm SHA256).Hash
+function Get-FrameworkHash {
+    param([string]$Template, [string]$AgentsTemplate)
+    $files = @('LOG_FORMAT.md', 'SECURITY.md', 'llm.ps1', 'llm.cmd', 'schema\log.schema.json', 'docs\rules-full.md', 'docs\workflow.md', 'docs\build-release.md', 'docs\integrations.md', 'docs\agents-slimming.md', 'scripts\slim-agents-user.mjs', 'scripts\measure-agents.mjs')
+    $parts = foreach ($rel in $files) {
+        $p = Join-Path $Template $rel
+        if (Test-Path -LiteralPath $p) { (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash } else { 'missing' }
     }
+    $parts += (Get-FileHash -LiteralPath $AgentsTemplate -Algorithm SHA256).Hash
+    return ($parts -join '|')
+}
+
+$needFiles = $false
+if ((Test-Path -LiteralPath $templateLlm) -and (Test-Path -LiteralPath $templateAgents)) {
+    $currentHash = Get-FrameworkHash -Template $templateDir -AgentsTemplate $templateAgents
     $storedHash = ''
     if (Test-Path -LiteralPath $hashMarker) { $storedHash = (Get-Content -LiteralPath $hashMarker -Raw -Encoding UTF8).Trim() }
     if ($storedHash -ne $currentHash) { $needFiles = $true }
@@ -137,10 +146,8 @@ if (-not $NoAgents) {
             $filesUpdated = $needFiles
             if ($needFiles) { $changed += 'files' }
             if ($needAgents) { $changed += 'agents' }
-            if (Test-Path -LiteralPath $templateLlm) {
-                $markerValue = (Get-FileHash -LiteralPath $templateLlm -Algorithm SHA256).Hash
-                if (Test-Path -LiteralPath $templateAgents) { $markerValue += '-' + (Get-FileHash -LiteralPath $templateAgents -Algorithm SHA256).Hash }
-                [System.IO.File]::WriteAllText($hashMarker, $markerValue, $Utf8NoBom)
+            if ((Test-Path -LiteralPath $templateLlm) -and (Test-Path -LiteralPath $templateAgents)) {
+                [System.IO.File]::WriteAllText($hashMarker, (Get-FrameworkHash -Template $templateDir -AgentsTemplate $templateAgents), $Utf8NoBom)
             }
         }
     }

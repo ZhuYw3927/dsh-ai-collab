@@ -64,6 +64,9 @@ export function normaliseRegistry(raw, kind) {
       priority: Number.isFinite(Number(row?.priority)) ? Number(row.priority) : index * 10,
       file,
       description: String(row?.description ?? '').trim(),
+      // 项目纪律两种呈现：inline 正文进 §8；indexed 只留索引行，正文按触发条件查阅。
+      mode: row?.mode === 'indexed' ? 'indexed' : 'inline',
+      trigger: String(row?.trigger ?? '').trim(),
     }
   }).filter(Boolean)
   // Stable order: priority, then id. Keep duplicate ids out (first wins).
@@ -253,23 +256,33 @@ export function renderProjectSection(root) {
   for (const r of project.rules) {
     const display = `P-${r.id.replace(/^p-/, '')}`
     const source = `.ai\\disciplines\\rules\\${r.file.replace(/\//g, '\\')}`
-    rows.push(`| ${display} | 项目 | ${r.title.replace(/\|/g, '\\|')} | ${r.enabled ? '启用' : '停用'} | \`${source}\` |`)
+    const state = !r.enabled ? '停用' : r.mode === 'indexed' ? '启用·按需' : '启用'
+    rows.push(`| ${display} | 项目 | ${r.title.replace(/\|/g, '\\|')} | ${state} | \`${source}\` |`)
   }
   if (globals.length === 0 && project.rules.length === 0) rows.push('| — | — | （暂无纪律清单） | — | — |')
 
   const blocks = []
   for (const r of project.rules) {
-    if (!r.enabled) continue
+    if (!r.enabled || r.mode === 'indexed') continue
     const display = `P-${r.id.replace(/^p-/, '')}`
     const body = r.body.replace(/\s+$/, '').replace(/^#{1,3}\s+.*\n+/, '')
     blocks.push(`<!-- dsh-ai-collab:discipline:${r.id}:start -->\n### ${display} · ${r.title}\n\n${body}\n<!-- dsh-ai-collab:discipline:${r.id}:end -->`)
+  }
+  const indexed = project.rules.filter((r) => r.enabled && r.mode === 'indexed')
+  if (indexed.length > 0) {
+    const lines = indexed.map((r) => {
+      const display = `P-${r.id.replace(/^p-/, '')}`
+      const src = `.ai\\disciplines\\rules\\${r.file.replace(/\//g, '\\')}`
+      return `- **${display} · ${r.title}** — ${r.trigger || '相关任务'}前必读：\`${src}\``
+    })
+    blocks.push(`### 按需纪律（正文不进常驻，触发前必读）\n\n${lines.join('\n')}`)
   }
   return {
     table: rows.join('\n'),
     rules: blocks.length > 0 ? blocks.join('\n\n') : '（暂无启用的项目纪律）',
     counts: { global: globals.length, project: project.rules.length, enabled: project.rules.filter((r) => r.enabled).length },
     globals: globals.map((m) => ({ id: m.id, title: m.title, enabled: m.enabled, hash: m.hash || '' })),
-    project: project.rules.map((r) => ({ id: r.id, title: r.title, enabled: r.enabled, hash: r.hash })),
+    project: project.rules.map((r) => ({ id: r.id, title: r.title, enabled: r.enabled, mode: r.mode, hash: r.hash })),
   }
 }
 
@@ -279,8 +292,17 @@ export function auditProject(root, agentsText) {
   const project = loadProject(root)
   const present = new Set([...String(agentsText ?? '').matchAll(PROJECT_RULE_RE)].map((m) => m[1]))
   for (const rule of project.rules) {
-    if (rule.enabled && !present.has(rule.id)) drift.push(`规则 ${rule.id} 已启用但未内联进 AGENTS.md`)
-    if (!rule.enabled && present.has(rule.id)) drift.push(`规则 ${rule.id} 已停用但仍内联在 AGENTS.md`)
+    if (!rule.enabled) {
+      if (present.has(rule.id)) drift.push(`规则 ${rule.id} 已停用但仍内联在 AGENTS.md`)
+      continue
+    }
+    if (rule.mode === 'indexed') {
+      if (!rule.trigger) drift.push(`规则 ${rule.id} 为按需索引但未写 trigger`)
+      if (!rule.body) drift.push(`规则 ${rule.id} 的正文文件缺失`)
+      if (present.has(rule.id)) drift.push(`按需索引规则 ${rule.id} 不应内联进 AGENTS.md`)
+      continue
+    }
+    if (!present.has(rule.id)) drift.push(`规则 ${rule.id} 已启用但未内联进 AGENTS.md`)
   }
   for (const id of present) {
     if (!project.rules.some((r) => r.id === id)) drift.push(`AGENTS.md 内联了注册表不存在的规则 ${id}`)

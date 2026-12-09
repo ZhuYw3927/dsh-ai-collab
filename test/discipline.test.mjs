@@ -122,3 +122,33 @@ test('writeSessionBoot 生成接棒提示词并带最近记录', () => {
   assert.match(text, /继承摘要/)
   assert.equal(buildHandoff(root, { maxTail: 5 }).recent.length, 1)
 })
+
+test('indexed 纪律只进索引、不内联正文；audit 能发现内联与缺触发句', () => {
+  const root = temp('indexed')
+  mkdirSync(join(root, '.ai', 'disciplines', 'rules'), { recursive: true })
+  writeFileSync(join(root, '.ai', 'disciplines', 'rules', 'indexed-rule.md'), '# 按需规则\n\n发布前脱敏。\n', 'utf8')
+  const registry = {
+    rules: [
+      { id: 'inline-rule', title: '常驻规则', enabled: true, mode: 'inline', priority: 1, body: '# 常驻规则\n\n始终生效。\n' },
+      { id: 'indexed-rule', title: '按需规则', enabled: true, mode: 'indexed', trigger: '发布 / 打包 / 写 README', priority: 2, body: '# 按需规则\n\n发布前脱敏。\n' }
+    ]
+  }
+  writeFileSync(join(root, '.ai', 'disciplines', 'disciplines.json'), JSON.stringify(registry), 'utf8')
+  const sec = renderProjectSection(root)
+  assert.match(sec.table, /\| P-indexed-rule \| 项目 \| 按需规则 \| 启用·按需 \|/)
+  assert.match(sec.table, /\| P-inline-rule \| 项目 \| 常驻规则 \| 启用 \|/)
+  assert.ok(sec.rules.includes('discipline:inline-rule:start'), '常驻规则应内联')
+  assert.ok(!sec.rules.includes('discipline:indexed-rule:start'), '按需规则不应内联')
+  assert.match(sec.rules, /按需纪律（正文不进常驻，触发前必读）/)
+  assert.match(sec.rules, /发布 \/ 打包 \/ 写 README前必读/)
+  assert.deepEqual(auditProject(root, sec.table + '\n' + sec.rules), [])
+
+  const inlined = sec.table + '\n' + sec.rules + '\n<!-- dsh-ai-collab:discipline:indexed-rule:start -->\nX\n<!-- dsh-ai-collab:discipline:indexed-rule:end -->\n'
+  assert.ok(auditProject(root, inlined).some((e) => e.includes('indexed-rule')), 'indexed 规则被内联应报错')
+
+  const noTrigger = JSON.parse(JSON.stringify(registry))
+  delete noTrigger.rules[1].trigger
+  writeFileSync(join(root, '.ai', 'disciplines', 'disciplines.json'), JSON.stringify(noTrigger), 'utf8')
+  const sec2 = renderProjectSection(root)
+  assert.ok(auditProject(root, sec2.table + '\n' + sec2.rules).some((e) => e.includes('indexed-rule')), '按需规则缺 trigger 应报错')
+})
