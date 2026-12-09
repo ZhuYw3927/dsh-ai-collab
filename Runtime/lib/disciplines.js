@@ -247,19 +247,17 @@ export function renderProjectSection(root) {
   const globals = global.modules.length > 0 ? global.modules : global.fallback
   const project = loadProject(root)
 
-  const rows = ['| 编号 | 范围 | 纪律 | 状态 | 来源 |', '|---|---|---|---|---|']
+  const rows = ['| 编号 | 范围 | 纪律 | 状态 |', '|---|---|---|---|']
   for (const m of globals) {
     const display = `G${m.id.replace(/^g/, '')}`
-    const source = m.file ? `$DSH_HOME\\disciplines\\${m.file.replace(/\//g, '\\')}` : '$DSH_HOME\\AGENTS.md'
-    rows.push(`| ${display} | 全局 | ${m.title.replace(/\|/g, '\\|')} | ${m.enabled ? '启用' : '停用'} | \`${source}\` |`)
+    rows.push(`| ${display} | 全局 | ${m.title.replace(/\|/g, '\\|')} | ${m.enabled ? '启用' : '停用'} |`)
   }
   for (const r of project.rules) {
     const display = `P-${r.id.replace(/^p-/, '')}`
-    const source = `.ai\\disciplines\\rules\\${r.file.replace(/\//g, '\\')}`
     const state = !r.enabled ? '停用' : r.mode === 'indexed' ? '启用·按需' : '启用'
-    rows.push(`| ${display} | 项目 | ${r.title.replace(/\|/g, '\\|')} | ${state} | \`${source}\` |`)
+    rows.push(`| ${display} | 项目 | ${r.title.replace(/\|/g, '\\|')} | ${state} |`)
   }
-  if (globals.length === 0 && project.rules.length === 0) rows.push('| — | — | （暂无纪律清单） | — | — |')
+  if (globals.length === 0 && project.rules.length === 0) rows.push('| — | — | （暂无纪律清单） | — |')
 
   const blocks = []
   for (const r of project.rules) {
@@ -275,7 +273,7 @@ export function renderProjectSection(root) {
       const src = `.ai\\disciplines\\rules\\${r.file.replace(/\//g, '\\')}`
       return `- **${display} · ${r.title}** — ${r.trigger || '相关任务'}前必读：\`${src}\``
     })
-    blocks.push(`### 按需纪律（正文不进常驻，触发前必读）\n\n${lines.join('\n')}`)
+    blocks.push(`### 按需纪律（触发前必读，正文不常驻）\n\n${lines.join('\n')}`)
   }
   return {
     table: rows.join('\n'),

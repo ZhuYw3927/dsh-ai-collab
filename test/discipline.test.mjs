@@ -139,7 +139,7 @@ test('indexed 纪律只进索引、不内联正文；audit 能发现内联与缺
   assert.match(sec.table, /\| P-inline-rule \| 项目 \| 常驻规则 \| 启用 \|/)
   assert.ok(sec.rules.includes('discipline:inline-rule:start'), '常驻规则应内联')
   assert.ok(!sec.rules.includes('discipline:indexed-rule:start'), '按需规则不应内联')
-  assert.match(sec.rules, /按需纪律（正文不进常驻，触发前必读）/)
+  assert.match(sec.rules, /按需纪律（触发前必读，正文不常驻）/)
   assert.match(sec.rules, /发布 \/ 打包 \/ 写 README前必读/)
   assert.deepEqual(auditProject(root, sec.table + '\n' + sec.rules), [])
 

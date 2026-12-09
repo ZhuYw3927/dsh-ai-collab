@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- Doc: AGENTS.md slimmed from 11.2 KB to ~7.4 KB total (generated 6.6 KB, user 0.7 KB): hot section
+- Doc: AGENTS.md slimmed from 11.2 KB to ~6.1 KB total (generated 5.3 KB, user 0.7 KB): §2/§5/§6/§7
+  tightened and the §8 table reduced from 5 columns to 4 (the "来源" cell moved to the on-demand rule
+  files); measurement now reads optional `.ai/agents-budget.json`. Hot section
   rewritten (3 commands, one-line touch table, single build-verify line), the project user region became a
   fact card and its long text moved to .ai/docs/project-overview.md.
 - Doc: new on-demand handbooks `docs/workflow.md`, `docs/build-release.md`, `docs/integrations.md` and
