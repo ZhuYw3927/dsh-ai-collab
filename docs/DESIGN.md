@@ -2,7 +2,7 @@
 
 > 版本基线：`0.8.0`（提交 `b24a857`，2026-11-30 根目录归档后）
 > 用途：供人工审查「目标需求 → 设计取舍 → 实现要点 → 风险边界」是否自洽
-> 证据来源：本仓库源码与 54 个测试、默认工作区 `.ai/` 记录（47 条）、
+> 证据来源：本仓库源码与 47 个测试、默认工作区 `.ai/` 记录（47 条）、
 > 历史会话 `session-58c2a57e…` 中 81 条真实用户指令（2026-11-04 至 2026-11-30）
 > 阅读顺序建议：§2 需求 → §4 协议 → §6 工具 → §10 限制 → §11 审查清单
 
@@ -51,7 +51,7 @@
 
 1. **文件即协议**：状态与历史用 JSONL/JSON/Markdown 表达，任何语言、任何工具都能读写；
    不依赖数据库、守护进程或专有格式。
-2. **单一事实源**：`.ai/` 是唯一事实来源；看板、HTML、PLAN 都是**派生渲染物**，可随时重建，
+2. **单一事实源**：`.ai/` 是唯一事实来源；看板、HTML、TASKS 都是**派生渲染物**，可随时重建，
    禁止手工编辑（完整规范手册 §A · 原 G2）。
 3. **只追加 + 显式纠正**：历史不可改；改错用新记录 `correction` + `corrects`，
    过时状态用 `updates:"<old id>"` 取代，任务视图只显示最新态。
@@ -73,11 +73,11 @@
 ├──────────────────────────────────────────────────────────────┤
 │ 钩子层  session/created → autoInit；session/event → 8s 节流重绘│
 ├──────────────────────────────────────────────────────────────┤
-│ 工具层  9 个原生工具：status log check board init             │
-│         discipline handoff plan todo                         │
+│ 工具层  8 个原生工具：status log check board init             │
+│         discipline handoff todo                              │
 ├──────────────────────────────────────────────────────────────┤
 │ 核心层  Runtime/lib：atomic(原子写) lock(跨进程锁) config      │
-│         tasks(TASKS.md/html) dashboard(看板) plan(计划/风险)   │
+│         tasks(TASKS.md) render(HTML) dashboard(看板) sensitive │
 │         disciplines(纪律) handoff(交接) todos(待办)           │
 ├──────────────────────────────────────────────────────────────┤
 │ 协议层  AGENTS.md（两区）  .ai/log.jsonl  .ai/status.json     │
@@ -125,8 +125,7 @@ ai_log(record)
 |---|---|---|
 | `log.jsonl` | 工作历史，UTF-8 无 BOM、LF、只追加 | `ai_log` / `llm.cmd add` |
 | `status.json` | 当前快照：phase/focus/blockers/next/last_* /rev | 覆盖写，版本号递增 |
-| `todos.json` | 待办清单（`todo`/`doing`/`done`，id `t1…`） | `ai_todo` / `llm.cmd todo` |
-| `todos.json` | 待办（todo/doing/done）与风险（含缓解措施、active/resolved） | `ai_todo` / `.ai\llm.cmd todo` |
+| `todos.json` | 待办（`todo`/`doing`/`done`，id `t1…`）与风险（影响、缓解措施、`active`/`resolved`） | `ai_todo` / `llm.cmd todo` |
 | `TASKS.md` | 待办、风险与日志的 Markdown 渲染 | 自动生成，勿手改 |
 | `TASKS.html` | 根目录自包含仪表盘（表格 → 卡片自适应） | 自动生成 |
 | `SESSION_BOOT.md` | 接棒提示词：必读顺序 + 状态 + 最近记录 + 纪律 | `ai_handoff` / 自动 |
@@ -178,10 +177,10 @@ ai_log(record)
 - 记录/状态更新取 `.ai/.log.lock`：创建即独占，持锁进程崩溃后由 `stale`（30 s）判定抢占；
   释放前校验锁内容里的 `pid` 是自己，避免把已被别人接管的锁删掉。
 - `status.json` 带 `rev`，每次覆盖写自增；可据此发现"两个后端互相覆盖"的丢失。
-- **两侧后端不是等价实现**：JS 后端（`Runtime/`）提供 `plan` / `discipline` / `handoff` /
+- **两侧后端不是等价实现**：JS 后端（`Runtime/`）提供 `render` / `discipline` / `handoff` /
   `SESSION_BOOT` 与工具化封装；PowerShell 后端（`.ai/llm.ps1`）只提供
   `status` / `tail` / `add` / `check` / `board` / `tasks` / `todo` / `entries` / `archive` / `doctor`，
-  是"无 DSH 环境"下的降级子集，不写 `SESSION_BOOT`、不管理纪律注册表与计划文件。
+  是"无 DSH 环境"下的降级子集，不写 `SESSION_BOOT`、不管理纪律注册表与任务渲染。
   两侧对 `add` 的行为已经对齐（rev 自增、active 风险并入 blockers、写入前拦长度与敏感值）。
 - **这是协作式锁，不是操作系统保证**：第三方工具若直接 `AppendAllText` 仍可能插写；
   因此纪律要求所有工具都走 `llm.cmd` / 插件工具。
@@ -221,7 +220,7 @@ ai_log(record)
 | 钩子 | 触发 | 动作 | 幂等保护 |
 |---|---|---|---|
 | `session/created` | 新会话 | 非临时目录执行 `ai-ensure`：缺则接入、模板哈希变化则升级、看板过期则刷新 | 无变化约 0.1–0.2 s 返回；重复执行不产生重复记录 |
-| `session/event` | 每个 turn/step | 补齐「恢复会话」场景：8 秒节流后重绘 TASKS/PLAN/dashboard | 节流窗口内合并；渲染是纯函数，重复写结果一致 |
+| `session/event` | 每个 turn/step | 补齐「恢复会话」场景：8 秒节流后重绘 TASKS/dashboard | 节流窗口内合并；渲染是纯函数，重复写结果一致 |
 
 为什么需要两个钩子：`session/created` 只在新会话触发，插件升级或重启后恢复的旧会话不会触发；
 `session/event` 兜底，但每次都跑全量渲染太贵，因此加 8 秒节流。
@@ -269,7 +268,7 @@ TASKS.html 的待办列表合并三个来源：手工 `todos.json`、`status: to
 ### 8.5 版本发布（维护者视角）
 
 ```
-改代码 → npm run check → npm test（54 个）
+改代码 → npm run check → npm test（47 个）
   → 更新 CHANGELOG.md（Unreleased → x.y.z）+ README/DETAIL/DESIGN
   → 记录 ai_log(action doc/build) + ai_check
   → git commit（单次）→ tag → npm publish
@@ -282,7 +281,7 @@ TASKS.html 的待办列表合并三个来源：手工 `todos.json`、`status: to
 
 | 工具 | 接入方式 | 依赖 |
 |---|---|---|
-| DSH | 原生 bundle（`cordis.patch.yml` + 9 工具） | DSH ≥ 0.2.1 |
+| DSH | 原生 bundle（`cordis.patch.yml` + 8 工具） | DSH ≥ 0.2.1 |
 | Cursor 3.x / Copilot | 直接读根 `AGENTS.md` | 无 |
 | Claude Code / Gemini CLI | 用户级一次性转发（`~/.claude/CLAUDE.md` 一行；Gemini `contextFileName: AGENTS.md`），或 `llm.cmd entries -Publish` 临时落地 | 无 |
 | 无 DSH 环境 | `Project/ai-ensure.ps1` + `.ai/llm.cmd`（status/tail/add/check/board/todo/tasks） | Windows PowerShell 5.1 |
@@ -296,7 +295,7 @@ TASKS.html 的待办列表合并三个来源：手工 `todos.json`、`status: to
 |---|---|---|---|---|
 | K1 | 脚手架仅 Windows PowerShell 5.1 | macOS/Linux 只有只读工具 | `os: ["win32"]` 显式声明 | 如需跨平台，先做 `llm.ps1` 的 Node 等价物 |
 | K2 | 「协作锁」非强制 | 第三方直接写文件可绕过，插写/覆盖 | 锁 + 原子写 + rev | 在 AGENTS.md 声明唯一入口；关键仓库加 CI 校验 |
-| K3 | 固定 Token 税 | 每次会话注入 AGENTS.md + status + 最近 10 条 | 未实现懒加载/压缩（U54 提议过） | 先量化：AGENTS.md 约 7–9 KB，可按 § 分段注入 |
+| K3 | 固定 Token 税 | 每次会话注入 AGENTS.md + status + 最近 10 条 | 未实现懒加载/压缩（U54 提议过） | 先量化：AGENTS.md 约 6–7 KB（视项目 user 区），可按 § 分段注入 |
 | K4 | AGENTS.md generated 区被手改会被覆盖 | 用户改动丢失 | 改前备份 10 份 + 无标记冻结 | 文档标注「勿改 generated 区」；差异告警 |
 | K5 | 目录耦合：看板依赖父目录 `.ai/` | 单仓独立项目无看板 | 设计如此 | 可接受；`ai_board` 只读不建 |
 | K6 | 渲染物频繁重写 | git 噪音、磁盘抖动 | 8 s 节流；`.ai/tasks-enabled` 标记是唯一开关：`install.ps1` 接入时创建一次（`ai-ensure` 为 default-workspace 维护），插件不创建 | 不需要时删标记文件即可停止渲染；仓库可把 `TASKS.html` 加入 `.gitignore` |

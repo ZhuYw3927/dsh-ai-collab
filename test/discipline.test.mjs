@@ -139,7 +139,13 @@ test('indexed 纪律只进索引、不内联正文；audit 能发现内联与缺
   assert.match(sec.table, /\| P-inline-rule \| 项目 \| 常驻规则 \| 启用 \|/)
   assert.ok(sec.rules.includes('discipline:inline-rule:start'), '常驻规则应内联')
   assert.ok(!sec.rules.includes('discipline:indexed-rule:start'), '按需规则不应内联')
-  assert.match(sec.rules, /按需纪律（触发前必读，正文不常驻）/)
+  const TITLE = '### 按需纪律（触发前必读，正文不常驻）'
+  assert.ok(sec.rules.includes(TITLE), '按需纪律标题')
+  assert.match(sec.table, /\| 编号 \| 范围 \| 纪律 \| 状态 \| 来源 \|/)
+  assert.match(sec.table, /\| P-indexed-rule \| 项目 \| 按需规则 \| 启用·按需 \| indexed-rule\.md \|/)
+  const installPs = readFileSync(new URL('../Project/install.ps1', import.meta.url), 'utf8')
+  assert.ok(installPs.includes(TITLE), 'install.ps1 的按需标题必须与 JS 渲染逐字一致')
+  assert.ok(installPs.includes("'| 编号 | 范围 | 纪律 | 状态 | 来源 |'"), 'install.ps1 表头必须与 JS 渲染一致')
   assert.match(sec.rules, /发布 \/ 打包 \/ 写 README前必读/)
   assert.deepEqual(auditProject(root, sec.table + '\n' + sec.rules), [])
 

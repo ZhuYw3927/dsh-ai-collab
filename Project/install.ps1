@@ -54,10 +54,15 @@ function ConvertFrom-JsonEscapes([string]$Text) {
     return $sb.ToString()
 }
 
-function Write-Utf8([string]$Path, [string]$Text) {
+function Write-Utf8([string]$Path, [string]$Text, [switch]$PreserveEol) {
     $dir = Split-Path -Parent $Path
     if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
     $normalized = $Text -replace "`r`n", "`n"
+    # 合并写 AGENTS.md 时保留原文件的换行风格，user 区才真正逐字节不变
+    if ($PreserveEol -and (Test-Path -LiteralPath $Path)) {
+        $existingRaw = [System.IO.File]::ReadAllText($Path, $Utf8NoBom)
+        if ($existingRaw.Contains("`r`n")) { $normalized = $normalized -replace "`n", "`r`n" }
+    }
     # -Force 的真实语义：即使内容未变也重写。默认跳过无变化的写入，
     # 避免每次 ai-ensure 都刷新 AGENTS.md/脚本的 mtime，也能让 diff 保持干净。
     if ($script:SkipUnchanged -and (Test-Path -LiteralPath $Path)) {
@@ -244,8 +249,8 @@ function Get-DisciplineSection([string]$Root) {
     $dshHome = $env:DSH_HOME
     if ([string]::IsNullOrWhiteSpace($dshHome)) { $dshHome = Join-Path $HOME '.dsh' }
     $table = New-Object System.Collections.ArrayList
-    [void]$table.Add('| 编号 | 范围 | 纪律 | 状态 |')
-    [void]$table.Add('|---|---|---|---|')
+    [void]$table.Add('| 编号 | 范围 | 纪律 | 状态 | 来源 |')
+    [void]$table.Add('|---|---|---|---|---|')
     $rules = New-Object System.Collections.ArrayList
     $indexed = New-Object System.Collections.ArrayList
     $count = 0
@@ -259,8 +264,8 @@ function Get-DisciplineSection([string]$Root) {
             $disp = 'G' + ($id -replace '^g', '')
             $title = ([string]$m.title) -replace '\|', '\|'
             $state = if ($m.enabled -ne $false) { '启用' } else { '停用' }
-            $src = if ($m.file) { '$DSH_HOME\disciplines\' + (([string]$m.file) -replace '/', '\') } else { '$DSH_HOME\AGENTS.md' }
-            [void]$table.Add(('| {0} | 全局 | {1} | {2} |' -f $disp, $title, $state))
+            $src = if ($m.file) { [string]$m.file } else { 'AGENTS.md' }
+            [void]$table.Add(('| {0} | 全局 | {1} | {2} | {3} |' -f $disp, $title, $state, $src))
             $count++
         }
     }
@@ -279,7 +284,7 @@ function Get-DisciplineSection([string]$Root) {
             $state = if (-not $enabled) { '停用' } elseif ($mode -eq 'indexed') { '启用·按需' } else { '启用' }
             $file = if ($r.file) { [string]$r.file } else { "$id.md" }
             $src = '.ai\disciplines\rules\' + ($file -replace '/', '\')
-            [void]$table.Add(('| {0} | 项目 | {1} | {2} |' -f $disp, $title, $state))
+            [void]$table.Add(('| {0} | 项目 | {1} | {2} | {3} |' -f $disp, $title, $state, $file))
             if ($enabled -and $mode -eq 'indexed') {
                 $trigger = ([string]$r.trigger).Trim()
                 if ([string]::IsNullOrWhiteSpace($trigger)) { $trigger = '相关任务' }
@@ -297,8 +302,8 @@ function Get-DisciplineSection([string]$Root) {
         }
     }
 
-    if ($indexed.Count -gt 0) { [void]$rules.Add("### 按需纪律（正文不进常驻，触发前必读）`n`n" + ($indexed -join "`n")) }
-    if ($count -eq 0) { [void]$table.Add('| — | — | （暂无纪律清单） | — |') }
+    if ($indexed.Count -gt 0) { [void]$rules.Add("### 按需纪律（触发前必读，正文不常驻）`n`n" + ($indexed -join "`n")) }
+    if ($count -eq 0) { [void]$table.Add('| — | — | （暂无纪律清单） | — | — |') }
     if ($rules.Count -eq 0) { [void]$rules.Add('（暂无启用的项目纪律）') }
     return @{ Table = ($table -join "`n"); Rules = ($rules -join "`n`n") }
 }
@@ -359,7 +364,7 @@ elseif ($agentsGenerated) {
         $currentAgents.Substring($oldSpan.End)
     if ($merged -ne $currentAgents) {
         Backup-Agents $agentsPath
-        Write-Utf8 $agentsPath $merged
+        Write-Utf8 $agentsPath $merged -PreserveEol
         Step '更新: AGENTS.md（仅替换自动区，项目自维护区原样保留）'
     }
     else {

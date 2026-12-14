@@ -7,7 +7,7 @@
 
 ## 1. 什么时候做
 
-- user 区 > 1,000 B，或 `AGENTS.md` 总量 > 4,600 B（用 `node .ai\scripts\measure-agents.mjs --root .` 量）。
+- user 区 > 1,000 B，或 `AGENTS.md` 总量超过预算（读 `.ai\agents-budget.json` 的 `total_bytes` / `template_bytes` / `user_bytes`；未提供预算文件时只报告不判定。用 `node .ai\scripts\measure-agents.mjs --root .` 量）。
 - 接手时发现 user 区里粘贴了长表格、日志片段、历史版本说明。
 
 ## 2. 做法（三步，每步可停）

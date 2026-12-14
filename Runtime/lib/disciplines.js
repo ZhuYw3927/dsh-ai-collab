@@ -247,17 +247,18 @@ export function renderProjectSection(root) {
   const globals = global.modules.length > 0 ? global.modules : global.fallback
   const project = loadProject(root)
 
-  const rows = ['| 编号 | 范围 | 纪律 | 状态 |', '|---|---|---|---|']
+  const rows = ['| 编号 | 范围 | 纪律 | 状态 | 来源 |', '|---|---|---|---|---|']
   for (const m of globals) {
     const display = `G${m.id.replace(/^g/, '')}`
-    rows.push(`| ${display} | 全局 | ${m.title.replace(/\|/g, '\\|')} | ${m.enabled ? '启用' : '停用'} |`)
+    const src = m.file || 'AGENTS.md'
+    rows.push(`| ${display} | 全局 | ${m.title.replace(/\|/g, '\\|')} | ${m.enabled ? '启用' : '停用'} | ${src} |`)
   }
   for (const r of project.rules) {
     const display = `P-${r.id.replace(/^p-/, '')}`
     const state = !r.enabled ? '停用' : r.mode === 'indexed' ? '启用·按需' : '启用'
-    rows.push(`| ${display} | 项目 | ${r.title.replace(/\|/g, '\\|')} | ${state} |`)
+    rows.push(`| ${display} | 项目 | ${r.title.replace(/\|/g, '\\|')} | ${state} | ${r.file} |`)
   }
-  if (globals.length === 0 && project.rules.length === 0) rows.push('| — | — | （暂无纪律清单） | — |')
+  if (globals.length === 0 && project.rules.length === 0) rows.push('| — | — | （暂无纪律清单） | — | — |')
 
   const blocks = []
   for (const r of project.rules) {

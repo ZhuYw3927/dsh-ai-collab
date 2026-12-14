@@ -24,14 +24,14 @@
 
 ## 3. 模板升级与 framework-hash
 
-- `.ai\framework-hash` 记录**框架文件清单**（`.ai\llm.ps1`、`llm.cmd`、`LOG_FORMAT.md`、`SECURITY.md`、`schema\log.schema.json`、`docs\rules-full.md`、`docs\workflow.md`、`docs\build-release.md`、`docs\integrations.md`、`docs\agents-slimming.md`、`scripts\slim-agents-user.mjs`、`scripts\measure-agents.mjs`）的合并 hash。
+- `.ai\framework-hash` 记录**框架文件清单**（`.ai\llm.ps1`、`llm.cmd`、`LOG_FORMAT.md`、`SECURITY.md`、`schema\log.schema.json`、`docs\rules-full.md`、`docs\workflow.md`、`docs\build-release.md`、`docs\integrations.md`、`docs\agents-slimming.md`、`scripts\slim-agents-user.mjs`、`scripts\measure-agents.mjs`）、`AGENTS.template.md` 与全局纪律注册表（`$DSH_HOME\disciplines\disciplines.json`）的合并 hash——全局纪律变更也会触发项目 `§8` 重渲染。
 - `ai-ensure` 发现 hash 不一致 → 重跑 install 只更新框架文件，**不动** `placeholders.json`、`log.jsonl`、`status.json`、`changelog/`。
 - 升级后看 `AGENTS.md` 的 `框架版本` 行与 `git diff`；有疑问用 `.ai\backups\` 里最近的 AGENTS 备份对比。
 
 ## 4. 两区约定
 
 - `generated` 区由模板渲染，**手改会被下次覆盖**；要改模板内容，改 `install.ps1` / `AGENTS.template.md` 后再渲染。
-- `user` 区由项目自己维护（项目事实、约束、决策），自动化只保留、不改写、不删除。
+- `user` 区由项目自己维护（项目事实、约束、决策），自动化只保留、不改写、不删除；合并写入保留原文件换行风格（CRLF 文件仍是 CRLF），user 区逐字节不变。
 - 没有分区标记的 AGENTS.md 视为项目自有文件，自动化只写 `.ai\AGENTS.generated.md` 作参考。
 
 ## 5. 迁移与回滚

@@ -2,11 +2,21 @@
 
 ## Unreleased
 
-- Doc: AGENTS.md slimmed from 11.2 KB to ~6.1 KB total (generated 5.3 KB, user 0.7 KB): §2/§5/§6/§7
-  tightened and the §8 table reduced from 5 columns to 4 (the "来源" cell moved to the on-demand rule
-  files); measurement now reads optional `.ai/agents-budget.json`. Hot section
+- Fix: `framework-hash` now also covers the global discipline registry
+  (`$DSH_HOME\disciplines\disciplines.json`), so adding or editing a global discipline re-renders every
+  project's §8 on its next `ai-ensure` instead of only the current repo.
+- Fix: merging `AGENTS.md` now preserves the original file's line-ending style (a CRLF file stays CRLF),
+  so the user region is byte-identical after a template upgrade.
+- Doc: `docs/workflow.md` documents the extended `framework-hash` and the byte-preserving merge.
+- Doc: AGENTS.md slimmed from 11.2 KB to ~6.4 KB total (generated 5.5 KB, user 0.7 KB): §2/§5/§6/§7
+  tightened while the §8 table keeps its five columns (来源 names the rule file); measurement now reads
+  optional `.ai/agents-budget.json`. Hot section
   rewritten (3 commands, one-line touch table, single build-verify line), the project user region became a
   fact card and its long text moved to .ai/docs/project-overview.md.
+- Fix: `measure-agents.mjs` now classifies a project (`current` / `user-heavy` / `legacy-template` /
+  `frozen`) instead of failing every foreign project; budgets apply only when the project ships
+  `.ai/agents-budget.json`, generated is guarded through a separate `template_bytes` (generated − §8),
+  and ellipsis / example paths (`...\x.elf`, `.c\.h`) are no longer reported as broken links.
 - Doc: new on-demand handbooks `docs/workflow.md`, `docs/build-release.md`, `docs/integrations.md` and
   `docs/agents-slimming.md`; they ship with the scaffold and are listed in the AGENTS.md touch table.
 - Feat: disciplines support `mode: indexed` + `trigger`, so a project rule keeps only its summary row and
@@ -15,6 +25,8 @@
   long text into `.ai/docs/project-overview.md`; it never runs across workspaces automatically.
 - Chore: the AGENTS template no longer hardcodes a build command and drops the `IF:BUILD` blocks; the
   project supplies one `BUILD_VERIFY` line instead.
+- Docs: DESIGN tool count (9 → 8), duplicated `todos.json` row, test counts (54 → 47) and README.en dev
+  command corrected; DESIGN no longer describes a `plan` module or `PLAN` render target.
 
 ## 0.9.2 (2026-12-04)
 

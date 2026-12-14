@@ -115,6 +115,10 @@ function Get-FrameworkHash {
         if (Test-Path -LiteralPath $p) { (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash } else { 'missing' }
     }
     $parts += (Get-FileHash -LiteralPath $AgentsTemplate -Algorithm SHA256).Hash
+    # 全局纪律注册表：变化时也触发 §8 重渲染，避免新全局纪律只在本仓库生效
+    $globalReg = ''
+    if ($env:DSH_HOME) { $globalReg = Join-Path $env:DSH_HOME 'disciplines\disciplines.json' }
+    if ($globalReg -and (Test-Path -LiteralPath $globalReg)) { $parts += (Get-FileHash -LiteralPath $globalReg -Algorithm SHA256).Hash } else { $parts += 'missing' }
     return ($parts -join '|')
 }
 

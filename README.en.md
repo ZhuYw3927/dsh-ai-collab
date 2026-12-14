@@ -431,7 +431,7 @@ get the mandatory "step 0" behaviour in every session:
 
 ```powershell
 npm run check     # node --check index.js + lib/*.js
-npm test          # 59 tests: tool contract, config, task rendering, AGENTS.md preservation, atomic/lock/discipline/handoff/plan
+npm test          # 47 tests: tool contract, config, task rendering, AGENTS.md preservation, atomic/lock/discipline/handoff/render
 npm pack --dry-run
 ```
 
