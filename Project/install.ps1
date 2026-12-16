@@ -260,12 +260,20 @@ function Get-DisciplineSection([string]$Root) {
         try { $g = (Read-Utf8 $globalReg) | ConvertFrom-Json } catch { $g = $null }
         foreach ($m in @($g.modules)) {
             if (-not $m -or [string]::IsNullOrWhiteSpace([string]$m.id)) { continue }
+            if ($m.removed -eq $true) { continue }
             $id = [string]$m.id
             $disp = 'G' + ($id -replace '^g', '')
             $title = ([string]$m.title) -replace '\|', '\|'
-            $state = if ($m.enabled -ne $false) { '启用' } else { '停用' }
+            $gmode = if ([string]$m.mode -eq 'indexed') { 'indexed' } else { 'inline' }
+            $state = if ($m.enabled -eq $false) { '停用' } elseif ($gmode -eq 'indexed') { '启用·按需' } else { '启用' }
             $src = if ($m.file) { [string]$m.file } else { 'AGENTS.md' }
             [void]$table.Add(('| {0} | 全局 | {1} | {2} | {3} |' -f $disp, $title, $state, $src))
+            if ($m.enabled -ne $false -and $gmode -eq 'indexed') {
+                $trigger = ([string]$m.trigger).Trim()
+                if ([string]::IsNullOrWhiteSpace($trigger)) { $trigger = '相关任务' }
+                $gsrc = '$DSH_HOME\disciplines\' + ($src -replace '/', '\')
+                [void]$indexed.Add(('- **{0} · {1}** — {2}前必读：`{3}`' -f $disp, $title, $trigger, $gsrc))
+            }
             $count++
         }
     }

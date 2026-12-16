@@ -43,3 +43,16 @@
 ## 6. 多工具转发
 
 项目根只放 `AGENTS.md`，不长期驻留 `CLAUDE.md` / `GEMINI.md`；只认固定文件名的工具见 `docs\integrations.md`。
+
+## 7. 项目纪律的两种形态（inline / indexed）
+
+添加或调整项目纪律（`ai_discipline action:"add" | "update"`）时，按纪律性质选形态：
+
+| 形态 | 渲染结果 | 适合 |
+|---|---|---|
+| `inline`（默认） | 启用后正文直接内联进 `AGENTS.md` §8，每个会话常驻 | 高频红线、违反即事故的规则（安全边界、禁改清单、授权门禁） |
+| `indexed`（按需） | §8 只保留清单行 + 一行"触发前必读"索引（含 `trigger` 与正文路径），正文留在 `.ai\disciplines\rules\<id>.md` | 低频、流程性 / 参考型规则（发布步骤、归档流程、环境细节） |
+
+- 设 `mode:"indexed"` 时必须同时给 `trigger`：写任务里真会出现的词（如"发布 / 打包 / 归档"），它会出现在 §8 的索引行里。
+- `indexed` 只省常驻 token，**没有自动加载**：模型是否去读正文取决于它按 trigger 自判，属提示词软约束。硬性规则保持 `inline`，或做成可机检的门禁（`ai_check` / 脚本校验）。
+- 停用的规则两种形态都只保留清单行；`ai_check` 会审计 §8 与注册表的一致性（indexed 缺 trigger、正文缺失、已停用却仍内联）。

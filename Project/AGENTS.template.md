@@ -31,6 +31,8 @@
 
 - {{CONSTRAINT_1}}
 - {{CONSTRAINT_2}}
+- {{CONSTRAINT_3}}
+- 版本文件：{{VERSION_FILE}}
 - 编码：{{ENCODING_RULE}}；批量改源码走"区间替换 + 回读"，禁用 PowerShell 整体重写（GBK 双重编码）。
 - 提交前有对应日志；只读目录不改，回滚只撤本轮。
 
@@ -44,7 +46,7 @@
 | 复杂·长期·嵌入式任务 | `.ai\docs\rules-full.md` |
 | 日志与状态格式 | `.ai\LOG_FORMAT.md`、`.ai\schema\log.schema.json` |
 | 敏感信息与边界 | `.ai\SECURITY.md`、`.ai\private\` |
-| 项目事实与决策 | 本文件 user 区 |
+| 项目事实与决策 | `.ai\docs\project-overview.md`（常驻事实卡见本文件 user 区） |
 | 当前任务与待办 | `.ai\status.json`、`.ai\todos.json` |
 | 改纪律 | §8；`ai_discipline` |
 
@@ -73,7 +75,8 @@
 | 版本控制 | {{VCS}} |
 | 日志 / 状态 | `.ai\log.jsonl`（只追加）/ `.ai\status.json`（先读） |
 
-> 本区由项目自行维护：`ai-ensure` / `install.ps1` 只保留、不改写。补充项目专属事实、采样数据、决策与约束时**追加**在这里，
-> 篇幅较大就先写进 `.ai\docs\` 再在此给链接，避免把常驻提示词撑大。
+> 项目事实、采样数据、决策与约束集中在 `.ai\docs\project-overview.md`；
+> 本节只保留"接手第一眼"要用的字段。补充项目专属内容时先追加到 overview，再在此加链接。
+> 本区由项目自行维护（`ai-ensure` / `install.ps1` 不改写）。要长期常驻的项目特有红线写成保护段留在本区（写法见 `.ai\docs\agents-slimming.md`）；瘦身只迁移保护段以外的长文。
 
 <!-- dsh-ai-collab:user:end -->

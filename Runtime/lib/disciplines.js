@@ -20,11 +20,13 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { backupFile, readText, fileStamp, writeFileAtomic } from './atomic.js'
 
 export const GLOBAL_MARK = 'dsh-ai-collab:global:generated'
 export const PROJECT_RULE_RE = /<!-- dsh-ai-collab:discipline:([a-z0-9][a-z0-9-]*):start -->\n?([\s\S]*?)<!-- dsh-ai-collab:discipline:\1:end -->/g
 export const ID_RE = /^[a-z0-9][a-z0-9-]{1,40}$/
+export const DISTRIBUTIONS = ['core', 'optional', 'embedded']
 
 export function globalHome() {
   const env = process.env.DSH_HOME
@@ -39,6 +41,14 @@ export function projectDir(root) { return join(root, '.ai', 'disciplines') }
 export function projectRegistryPath(root) { return join(projectDir(root), 'disciplines.json') }
 export function projectRulesDir(root) { return join(projectDir(root), 'rules') }
 
+/** Package root (package.json / Project / Runtime live here). */
+export function packageRoot() {
+  return join(dirname(fileURLToPath(import.meta.url)), '..', '..')
+}
+/** Where the plugin ships its bundled global-discipline templates. */
+export function bundledDir() { return join(packageRoot(), 'Project', 'template', 'global-disciplines') }
+export function bundledVersionPath(dir = globalDir()) { return join(dir, '.bundled-version') }
+
 export function hashText(text) {
   return createHash('sha256').update(String(text ?? ''), 'utf8').digest('hex').slice(0, 16)
 }
@@ -52,28 +62,41 @@ function asArray(value) { return Array.isArray(value) ? value : [] }
 /** Validate/normalise a registry object read from disk; never throws on bad rows. */
 export function normaliseRegistry(raw, kind) {
   const listKey = kind === 'global' ? 'modules' : 'rules'
-  const rows = asArray(raw?.[listKey]).map((row, index) => {
-    const id = String(row?.id ?? '').trim()
+  const rows = asArray(raw?.[listKey]).map((r, index) => {
+    const id = String(r?.id ?? '').trim()
     if (!ID_RE.test(id)) return null
-    const file = String(row?.file ?? `${id}.md`).replace(/\\/g, '/')
+    const file = String(r?.file ?? `${id}.md`).replace(/\\/g, '/')
     if (file.includes('..') || file.startsWith('/') || /^[a-zA-Z]:/.test(file)) return null
-    return {
+    const row = {
       id,
-      title: String(row?.title ?? id).trim() || id,
-      enabled: row?.enabled !== false,
-      priority: Number.isFinite(Number(row?.priority)) ? Number(row.priority) : index * 10,
+      title: String(r?.title ?? id).trim() || id,
+      enabled: r?.enabled !== false,
+      priority: Number.isFinite(Number(r?.priority)) ? Number(r.priority) : index * 10,
       file,
-      description: String(row?.description ?? '').trim(),
+      description: String(r?.description ?? '').trim(),
       // 项目纪律两种呈现：inline 正文进 §8；indexed 只留索引行，正文按触发条件查阅。
-      mode: row?.mode === 'indexed' ? 'indexed' : 'inline',
-      trigger: String(row?.trigger ?? '').trim(),
+      mode: r?.mode === 'indexed' ? 'indexed' : 'inline',
+      trigger: String(r?.trigger ?? '').trim(),
     }
+    if (kind === 'global') {
+      // bundled = shipped by the plugin (global-sync 管理)；缺省 user 保持旧行为。
+      row.origin = r?.origin === 'bundled' ? 'bundled' : 'user'
+      row.distribution = DISTRIBUTIONS.includes(r?.distribution)
+        ? r.distribution
+        : (row.origin === 'bundled' ? 'optional' : '')
+      row.tags = asArray(r?.tags).map((t) => String(t).trim()).filter(Boolean)
+      row.version = String(r?.version ?? '').trim()
+      row.installedHash = String(r?.installedHash ?? '').trim()
+      row.forked = r?.forked === true
+      row.removed = r?.removed === true
+    }
+    return row
   }).filter(Boolean)
   // Stable order: priority, then id. Keep duplicate ids out (first wins).
   const seen = new Set()
   const unique = rows.filter((row) => (seen.has(row.id) ? false : (seen.add(row.id), true)))
   unique.sort((a, b) => a.priority - b.priority || a.id.localeCompare(b.id))
-  return { version: 1, [listKey]: unique }
+  return { version: raw?.version === 2 ? 2 : 1, [listKey]: unique }
 }
 
 function writeRegistry(path, registry) {
@@ -127,9 +150,252 @@ export function loadProject(root) {
   return { registry, rules }
 }
 
+function normaliseManifest(raw) {
+  const modules = asArray(raw?.modules).map((r, index) => {
+    const id = String(r?.id ?? '').trim()
+    if (!ID_RE.test(id)) return null
+    const file = String(r?.file ?? `${id}.md`).replace(/\\/g, '/')
+    if (file.includes('..') || file.startsWith('/') || /^[a-zA-Z]:/.test(file)) return null
+    return {
+      id,
+      title: String(r?.title ?? id).trim() || id,
+      file,
+      priority: Number.isFinite(Number(r?.priority)) ? Number(r.priority) : index * 10,
+      distribution: DISTRIBUTIONS.includes(r?.distribution) ? r.distribution : 'optional',
+      tags: asArray(r?.tags).map((t) => String(t).trim()).filter(Boolean),
+      version: String(r?.version ?? '').trim(),
+      mode: r?.mode === 'indexed' ? 'indexed' : 'inline',
+      trigger: String(r?.trigger ?? '').trim(),
+      description: String(r?.description ?? '').trim(),
+    }
+  }).filter(Boolean)
+  const seen = new Set()
+  const unique = modules.filter((m) => (seen.has(m.id) ? false : (seen.add(m.id), true)))
+  unique.sort((a, b) => a.priority - b.priority || a.id.localeCompare(b.id))
+  return {
+    manifestVersion: Number.isFinite(Number(raw?.manifest_version)) ? Number(raw.manifest_version) : 1,
+    modules: unique,
+  }
+}
+
+/** Read the bundled manifest shipped inside the package (null when absent/invalid). */
+export function loadBundledManifest(dir = bundledDir()) {
+  const path = join(dir, 'manifest.json')
+  const text = readText(path)
+  if (!text) return null
+  let raw
+  try { raw = JSON.parse(text) } catch { return null }
+  const parsed = normaliseManifest(raw)
+  if (parsed.modules.length === 0) return null
+  return { dir, path, hash: hashText(text), manifestVersion: parsed.manifestVersion, modules: parsed.modules }
+}
+
+/** Last synced bundled manifest hash ('' when never synced). */
+export function readBundledVersion(dir = globalDir()) {
+  const raw = readJson(bundledVersionPath(dir))
+  return typeof raw?.hash === 'string' ? raw.hash : ''
+}
+
+/**
+ * Pure registry merge: add missing bundled rows (enabled only for `core`),
+ * refresh bundled metadata, keep the user's enabled/mode/trigger; user rows and
+ * tombstones (`removed:true`) are left alone.
+ */
+export function mergeBundledRows(manifestModules, registry, { legacyIds = [] } = {}) {
+  const modules = asArray(registry?.modules).map((m) => ({ ...m, tags: [...asArray(m.tags)] }))
+  const legacy = new Set(legacyIds)
+  const added = []
+  const refreshed = []
+  const adopted = []
+  const kept = []
+  const tombstoned = []
+  for (const b of manifestModules) {
+    const i = modules.findIndex((m) => m.id === b.id)
+    if (i < 0) {
+      modules.push({
+        id: b.id, title: b.title, enabled: b.distribution === 'core', priority: b.priority,
+        file: b.file, description: b.description, mode: b.mode, trigger: b.trigger,
+        origin: 'bundled', distribution: b.distribution, tags: [...b.tags], version: b.version,
+        installedHash: '', forked: false, removed: false,
+      })
+      added.push(b.id)
+      continue
+    }
+    const row = modules[i]
+    if (row.origin !== 'bundled') {
+      // A v1 row has no origin field: adopt it as bundled (keep the user's enabled/mode/trigger).
+      // A row explicitly marked origin:"user" is a user override — leave it alone.
+      if (!legacy.has(b.id)) { kept.push(b.id); continue }
+      row.origin = 'bundled'
+      row.distribution = b.distribution
+      adopted.push(b.id)
+    }
+    if (row.removed) { tombstoned.push(b.id); continue }
+    let changed = false
+    const set = (key, value) => {
+      if (JSON.stringify(row[key]) !== JSON.stringify(value)) { row[key] = value; changed = true }
+    }
+    set('title', b.title)
+    set('priority', b.priority)
+    set('distribution', b.distribution)
+    set('tags', [...b.tags])
+    set('version', b.version)
+    set('description', b.description)
+    if (changed) refreshed.push(b.id)
+  }
+  const out = normaliseRegistry({ version: 2, modules }, 'global')
+  out.version = 2
+  return { registry: out, added, refreshed, adopted, kept, tombstoned }
+}
+
+/**
+ * Align `$DSH_HOME\disciplines` with the bundled manifest (explicit action only).
+ * - bodies are seeded once and only refreshed while untouched (`installedHash`);
+ *   a user-modified body is marked `forked:true` and never overwritten;
+ * - every write is preceded by a backup in `_backup\w5-<stamp>\`;
+ * - second run with nothing new is a no-op (no write, no backup).
+ */
+export function syncGlobalBundled({ bundled = bundledDir() } = {}) {
+  const bundle = loadBundledManifest(bundled)
+  if (!bundle) throw new Error(`找不到随包全局纪律模板: ${join(bundled, 'manifest.json')}`)
+  const dir = globalDir()
+  const regPath = globalRegistryPath()
+  const rawRegistry = readJson(regPath)
+  const current = normaliseRegistry(rawRegistry ?? {}, 'global')
+  const legacyIds = asArray(rawRegistry?.modules)
+    .filter((r) => r && typeof r === 'object' && !Object.prototype.hasOwnProperty.call(r, 'origin') && typeof r.id === 'string')
+    .map((r) => r.id)
+  const merged = mergeBundledRows(bundle.modules, current, { legacyIds })
+  const registry = merged.registry
+  const bodyPlans = []
+
+  for (const b of bundle.modules) {
+    const row = registry.modules.find((m) => m.id === b.id)
+    if (!row || row.origin !== 'bundled' || row.removed) continue
+    const bundledText = readText(join(bundle.dir, b.file))
+    if (!bundledText) throw new Error(`bundled 正文缺失: ${join(bundle.dir, b.file)}`)
+    const bundledHash = hashText(bundledText)
+    const localText = readText(join(dir, row.file))
+    if (!localText) {
+      row.installedHash = bundledHash
+      row.forked = false
+      bodyPlans.push({ id: row.id, file: row.file, action: 'seed', text: bundledText })
+      continue
+    }
+    if (!row.installedHash) {
+      // First sync (adoption): local equal to bundled = clean; different = user's fork.
+      row.installedHash = bundledHash
+      if (localText === bundledText) row.forked = false
+      else { row.forked = true; bodyPlans.push({ id: row.id, file: row.file, action: 'kept-forked' }) }
+      continue
+    }
+    if (hashText(localText) !== row.installedHash) {
+      row.forked = true
+      bodyPlans.push({ id: row.id, file: row.file, action: 'kept-forked' })
+      continue
+    }
+    if (localText !== bundledText) {
+      row.installedHash = bundledHash
+      row.forked = false
+      bodyPlans.push({ id: row.id, file: row.file, action: 'update', text: bundledText })
+    } else if (row.forked) {
+      row.forked = false
+    }
+  }
+
+  const preamblePath = join(dir, '_preamble.md')
+  let preambleText = ''
+  if (!existsSync(preamblePath)) {
+    const bundledPreamble = readText(join(bundle.dir, '_preamble.md'))
+    if (bundledPreamble) preambleText = bundledPreamble
+  }
+
+  const registryText = `${JSON.stringify(registry, null, 2)}\n`
+  const previousRegistryText = existsSync(regPath) ? readText(regPath) : ''
+  const registryChanged = registryText !== previousRegistryText
+  const previousHash = readBundledVersion(dir)
+  const versionChanged = previousHash !== bundle.hash
+  const pendingWrites = bodyPlans.filter((p) => p.action === 'seed' || p.action === 'update')
+  const anyWrite = registryChanged || versionChanged || pendingWrites.length > 0 || Boolean(preambleText)
+  const summary = {
+    ok: true,
+    changed: anyWrite,
+    added: merged.added,
+    refreshed: merged.refreshed,
+    adopted: merged.adopted,
+    kept: merged.kept,
+    tombstoned: merged.tombstoned,
+    bodies: bodyPlans.map(({ id, file, action }) => ({ id, file, action })),
+    bundledHash: bundle.hash,
+  }
+  if (!anyWrite) return { ...summary, backup: null, rendered: null }
+
+  // Back up everything we are about to replace.
+  const backupDir = join(dir, '_backup', `w5-${fileStamp()}`)
+  mkdirSync(backupDir, { recursive: true })
+  const backupOne = (src, name) => {
+    if (!existsSync(src)) return
+    const dest = join(backupDir, name)
+    mkdirSync(dirname(dest), { recursive: true })
+    backupFileTo(src, dest)
+  }
+  backupOne(regPath, 'disciplines.json')
+  backupOne(globalAgentsPath(), 'AGENTS.md')
+  backupOne(bundledVersionPath(dir), '.bundled-version')
+  for (const p of pendingWrites) backupOne(join(dir, p.file), p.file)
+
+  writeRegistry(regPath, registry)
+  for (const p of pendingWrites) writeFileAtomic(join(dir, p.file), p.text)
+  if (preambleText) writeFileAtomic(preamblePath, preambleText)
+  writeFileAtomic(bundledVersionPath(dir), `${JSON.stringify({ hash: bundle.hash, manifest_version: bundle.manifestVersion })}\n`)
+  const rendered = renderGlobalFile()
+  return { ...summary, backup: backupDir, rendered }
+}
+
+function backupFileTo(src, dest) {
+  writeFileAtomic(dest, readText(src))
+}
+
+/** Undo a bundled `global-remove` tombstone (restores body from the bundle when missing). */
+export function restoreGlobalModule(id, { bundled = bundledDir() } = {}) {
+  const state = loadGlobal()
+  const target = state.registry.modules.find((m) => m.id === id)
+  if (!target) throw new Error(`全局纪律不存在: ${id}`)
+  if (!target.removed) throw new Error(`全局纪律未处于移除（墓碑）状态: ${id}`)
+  target.removed = false
+  target.enabled = true
+  if (target.origin === 'bundled') {
+    const localPath = join(state.dir, target.file)
+    if (!existsSync(localPath)) {
+      const bundle = loadBundledManifest(bundled)
+      const m = bundle?.modules.find((x) => x.id === id)
+      const bundledText = m ? readText(join(bundle.dir, m.file)) : ''
+      if (bundledText) {
+        writeFileAtomic(localPath, bundledText)
+        target.installedHash = hashText(bundledText)
+        target.forked = false
+      }
+    }
+  }
+  writeRegistry(globalRegistryPath(), state.registry)
+  return target
+}
+
 export function renderGlobal(preamble, modules) {
-  const body = modules.filter((m) => m.enabled && m.body).map((m) => m.body.replace(/\s+$/, '') + '\n').join('\n')
-  return `${preamble.replace(/\s+$/, '')}\n\n${body}`
+  const active = modules.filter((m) => m.enabled && !m.removed && m.body)
+  const inline = active.filter((m) => m.mode !== 'indexed')
+  const indexed = active.filter((m) => m.mode === 'indexed')
+  const body = inline.map((m) => m.body.replace(/\s+$/, '') + '\n').join('\n')
+  let out = `${preamble.replace(/\s+$/, '')}\n\n${body}`
+  if (indexed.length > 0) {
+    const lines = indexed.map((m) => {
+      const display = `G${m.id.replace(/^g/, '')}`
+      const src = `$DSH_HOME\\disciplines\\${m.file.replace(/\//g, '\\')}`
+      return `- **${display} · ${m.title}** — ${m.trigger || '相关任务'}前必读：\`${src}\``
+    })
+    out += `\n\n### 按需纪律（触发前必读，正文不常驻）\n\n${lines.join('\n')}`
+  }
+  return out
 }
 
 /**
@@ -192,7 +458,8 @@ export function renderGlobalFile() {
   const rendered = renderGlobal(preamble, state.modules)
   const backup = backupFile(state.agentsPath, join(state.dir, '_backup'), { prefix: 'AGENTS', keep: 20 })
   writeFileAtomic(state.agentsPath, rendered)
-  return { ok: true, path: state.agentsPath, backup, bytes: Buffer.byteLength(rendered, 'utf8'), enabled: state.modules.filter((m) => m.enabled).length, disabled: state.modules.filter((m) => !m.enabled).length }
+  const live = state.modules.filter((m) => !m.removed)
+  return { ok: true, path: state.agentsPath, backup, bytes: Buffer.byteLength(rendered, 'utf8'), enabled: live.filter((m) => m.enabled).length, disabled: live.filter((m) => !m.enabled).length }
 }
 
 export function setGlobalEnabled(id, enabled) {
@@ -200,6 +467,7 @@ export function setGlobalEnabled(id, enabled) {
   if (state.registry.modules.length === 0) throw new Error('全局纪律尚未模块化；请先执行 global-migrate')
   const target = state.registry.modules.find((m) => m.id === id)
   if (!target) throw new Error(`全局纪律不存在: ${id}`)
+  if (target.removed) throw new Error(`全局纪律 ${id} 已移除（墓碑）；请先 global-restore`)
   target.enabled = Boolean(enabled)
   writeRegistry(globalRegistryPath(), state.registry)
   return target
@@ -218,7 +486,7 @@ export function addGlobalModule({ id, title, body, priority }) {
   state.registry.modules.push({
     id, title: String(title).trim(), enabled: true,
     priority: Number.isFinite(Number(priority)) ? Number(priority) : state.registry.modules.length * 10,
-    file,
+    file, origin: 'user',
   })
   writeRegistry(globalRegistryPath(), state.registry)
   return { id, file, title: String(title).trim() }
@@ -228,7 +496,13 @@ export function removeGlobalModule({ id, archive = true }) {
   const state = loadGlobal()
   const target = state.registry.modules.find((m) => m.id === id)
   if (!target) throw new Error(`全局纪律不存在: ${id}`)
-  state.registry.modules = state.registry.modules.filter((m) => m.id !== id)
+  if (target.origin === 'bundled') {
+    // Bundled rows keep a tombstone so the next global-sync does not resurrect them.
+    target.removed = true
+    target.enabled = false
+  } else {
+    state.registry.modules = state.registry.modules.filter((m) => m.id !== id)
+  }
   writeRegistry(globalRegistryPath(), state.registry)
   if (archive) {
     const src = join(state.dir, target.file)
@@ -244,14 +518,15 @@ export function removeGlobalModule({ id, archive = true }) {
 /** Text fragments for AGENTS.md §8 (table + inlined enabled project rules). */
 export function renderProjectSection(root) {
   const global = loadGlobal()
-  const globals = global.modules.length > 0 ? global.modules : global.fallback
+  const globals = (global.modules.length > 0 ? global.modules : global.fallback).filter((m) => !m.removed)
   const project = loadProject(root)
 
   const rows = ['| 编号 | 范围 | 纪律 | 状态 | 来源 |', '|---|---|---|---|---|']
   for (const m of globals) {
     const display = `G${m.id.replace(/^g/, '')}`
     const src = m.file || 'AGENTS.md'
-    rows.push(`| ${display} | 全局 | ${m.title.replace(/\|/g, '\\|')} | ${m.enabled ? '启用' : '停用'} | ${src} |`)
+    const gstate = !m.enabled ? '停用' : m.mode === 'indexed' ? '启用·按需' : '启用'
+    rows.push(`| ${display} | 全局 | ${m.title.replace(/\|/g, '\\|')} | ${gstate} | ${src} |`)
   }
   for (const r of project.rules) {
     const display = `P-${r.id.replace(/^p-/, '')}`
@@ -314,7 +589,11 @@ export function listProject(root) {
   const global = loadGlobal()
   return {
     project: project.rules.map((r) => ({ id: r.id, title: r.title, enabled: r.enabled, file: r.file, hash: r.hash })),
-    global: (global.modules.length ? global.modules : global.fallback).map((m) => ({ id: m.id, title: m.title, enabled: m.enabled, file: m.file, hash: m.hash || '' })),
+    global: (global.modules.length ? global.modules : global.fallback).filter((m) => !m.removed).map((m) => ({
+      id: m.id, title: m.title, enabled: m.enabled, file: m.file, hash: m.hash || '',
+      origin: m.origin || 'user', distribution: m.distribution || '', version: m.version || '',
+      mode: m.mode || 'inline', trigger: m.trigger || '', forked: m.forked === true,
+    })),
     globalGenerated: global.generated,
     globalRegistry: global.modules.length > 0,
   }

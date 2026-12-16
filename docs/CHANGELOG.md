@@ -1,13 +1,58 @@
 # Changelog
 
-## Unreleased
+## 1.0.0 (2026-12-16)
 
+- Feat (1.0.0, W5 A+B): global discipline modules can be distributed with the plugin. `disciplines.json`
+  v2 rows gain `origin` (`bundled` / `user`), `distribution` (`core` / `optional` / `embedded`), `tags`,
+  `version`, `installedHash`, `forked`, `removed`. `ai_discipline` adds two explicit actions:
+  `global-sync` merges the bundled manifest into `$DSH_HOME\disciplines\` (new `core` modules start
+  enabled, `optional` ones disabled; bodies are seeded once and only refreshed while their content
+  still matches `installedHash`; user edits set `forked:true` and are never overwritten; a second run
+  with nothing new writes nothing; every write is backed up in `_backup\w5-<stamp>`), and
+  `global-restore` clears a bundled module's tombstone. `global-remove` on a bundled module keeps a
+  tombstone row (`removed:true`, `enabled:false`) so `global-sync` never resurrects it. `global-list`
+  reports the new row fields plus `bundled {present, manifestVersion, hash, synced, pendingUpdate}`.
+  `global-sync` also adopts v1 rows (no `origin`) as bundled while keeping their `enabled`/`mode`/`trigger`;
+  `global-list` adds `embeddedHint` when the project's placeholders declare an MCU/toolchain and an
+  `embedded` module is not enabled yet (hint only, never auto-enables).
+- Feat (C): the bundled manifest now ships `Project/template/global-disciplines/` (manifest +
+  `_preamble.md` + g0–g11 bodies, all generic, no machine paths); first adopt notifies nothing is
+  overwritten: bodies identical to the bundle are not forked, different ones are marked `forked:true`.
+- Feat: indexed global modules render as an index only (`启用·按需`, `### 按需纪律` block in
+  `$DSH_HOME\AGENTS.md` / §8 table), matching the project-rule behavior.
+- Test: +5 tests (`test/global-bundled.test.mjs`): merge defaults, seed/idempotent/update/fork,
+  tombstone + restore, indexed render, v1-row adoption; 63 → 68.
+- Version: 1.0.0 (package.json).
+- Fix: the AGENTS template §5 restores the release-gate line `{{CONSTRAINT_3}}` and adds
+  `- 版本文件：{{VERSION_FILE}}` so both placeholders stay resident instead of silently unused; the
+  repo budget `.ai/agents-budget.json` drops `total_bytes` (only `template_bytes` / `user_bytes`).
+- Feat: `scripts/scan-pack.mjs` (also `npm run pack:scan`) is the release gate: `npm pack --dry-run`
+  file allowlist (rejects workspace `.ai/`, `worklog/`, `AGENTS.md`, `TASKS.html`, `disciplines.json`)
+  plus a real tarball unpack scan for local paths, host name, `DSH_HOME`, repo root, tokens and private
+  keys (`--deny <regex>` for extra strings); exit 0/1/2; temp files cleaned. `docs/build-release.md`
+  steps 2 and 5 point at it.
+- Test: +16 tests for the slim script (10), the placeholder audit (4) and the pack gate (2), 47 → 63.
+- Fix: `.ai/scripts/slim-agents-user.mjs` no longer overwrites an existing `.ai/docs/project-overview.md`:
+  it refuses (exit 5) unless `--append-overview` (timestamped section appended, old text untouched) or
+  `--replace-overview` (backup, then full rewrite) is given; supports a protected
+  `<!-- dsh-ai-collab:user-contract:start --> … end -->` block kept verbatim in the user region; a
+  post-write self-check rolls back on failure (exit 6); dry-run also lists kept/moved headings.
+- Feat: `ai_check` audits the placeholder ledger: unresolved `{{...}}` in AGENTS.md and missing/empty
+  `BUILD_VERIFY` are errors; `BUILD_VERIFY` still equal to the installer default sentence and template
+  tokens missing from / unused in `.ai/placeholders.json` are warnings (`warnings` + `placeholders` report).
+- Doc: AGENTS template user-region footnote now matches the slim fact card; `docs/agents-slimming.md`
+  documents protection segments, the overview flags and script exit codes.
 - Fix: `framework-hash` now also covers the global discipline registry
   (`$DSH_HOME\disciplines\disciplines.json`), so adding or editing a global discipline re-renders every
   project's §8 on its next `ai-ensure` instead of only the current repo.
 - Fix: merging `AGENTS.md` now preserves the original file's line-ending style (a CRLF file stays CRLF),
   so the user region is byte-identical after a template upgrade.
 - Doc: `docs/workflow.md` documents the extended `framework-hash` and the byte-preserving merge.
+- Doc: the AGENTS template §6 row 项目事实与决策 now points to `.ai\docs\project-overview.md` (the resident
+  fact card in the user region is only the summary), so the rendered touch table no longer says the user
+  region holds all project facts.
+- Doc: `docs/workflow.md` §7 adds guidance on when a project rule should be `inline` (hot red lines,
+  inlined into §8) vs `indexed` (low-frequency process/reference rules, index line + `trigger` only).
 - Doc: AGENTS.md slimmed from 11.2 KB to ~6.4 KB total (generated 5.5 KB, user 0.7 KB): §2/§5/§6/§7
   tightened while the §8 table keeps its five columns (来源 names the rule file); measurement now reads
   optional `.ai/agents-budget.json`. Hot section

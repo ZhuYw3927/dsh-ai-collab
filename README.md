@@ -15,7 +15,7 @@
 
 > **可视化介绍：** <https://ZhuYw3927.github.io/dsh-ai-collab/>
 
-> 状态：**0.9.1，实验性**。已发布到 npm：[`dsh-ai-collab`](https://www.npmjs.com/package/dsh-ai-collab)，并收录在社区插件市场 —— 已知限制见[文末](#已知限制)。
+> 状态：**0.9.2，实验性**。已发布到 npm：[`dsh-ai-collab`](https://www.npmjs.com/package/dsh-ai-collab)，并收录在社区插件市场 —— 已知限制见[文末](#已知限制)。
 
 ## 它能做什么
 
@@ -213,6 +213,13 @@ Get-Content "$DSH_HOME\logs\ai-collab-tools.log" -Tail 3   # tools=ai_status,…
 - `global-list` / `global-enable` / `global-disable` / `global-add` / `global-remove` 管理这些模块。
   每次变更都会只用已启用的模块重渲染 `AGENTS.md`。
 - 停用全局模块是真实生效的：文本从注入文件里消失。它不能按项目覆盖，因为 DSH 无条件注入全局文件。
+- **随包全局纪律**：插件带一份随包模板（`manifest.json` + `_preamble.md` + 模块正文）。`ai_discipline`
+  的 `action:"global-sync"` 才会把模板同步进 `$DSH_HOME/disciplines/`（`core` 默认启用、`optional` 默认停用；
+  正文未改才随包更新，用户改过即标记 `forked` 不再覆盖；写入前自动备份；无变化不写）；`global-restore`
+  撤销随包模块的移除墓碑（`global-remove` 对随包模块只留墓碑，`global-sync` 不会复活它）。
+  `global-list` 的 `bundled` 字段报告模板是否在包内、已同步的哈希与是否有待同步更新。
+- 全局模块也可设 `mode:"indexed"`（只留索引行，`启用·按需`）；全局与项目纪律的索引一起出现在
+  `AGENTS.md` §8 的「按需纪律」区块。
 
 ### 常驻红线 + 按需手册
 
@@ -232,7 +239,7 @@ Get-Content "$DSH_HOME\logs\ai-collab-tools.log" -Tail 3   # tools=ai_status,…
 - 注册表：`.ai/disciplines/disciplines.json`；规则正文：`.ai/disciplines/rules/<id>.md`。
 - `ai_discipline action:"add" | "enable" | "disable" | "remove"` 修改注册表并重渲染工作区。
   `AGENTS.md` 的 **§8**（自动生成区）列出所有全局模块（G0…，只读）和所有项目规则（P-…）。
-  每条**已启用**项目规则的正文会内联进 §8，从而进入该项目的提示词；停用的规则只保留表格行。
+  每条**已启用**项目规则默认内联进 §8（`mode:"inline"`），从而进入该项目的提示词；声明 `mode:"indexed"` + `trigger` 的低频规则只在 §8 留索引行，正文留在 `rules/`，由 `trigger` 提示模型触发前必读；停用的规则只保留表格行。形态怎么选见 `.ai/docs/workflow.md` §7。
 - `ai_check` 会对照注册表审计 §8 并报告漂移：已启用却没内联、已停用却还内联、注册表读不出来。
 - 原始格式刻意保持朴素：任何人可以直接编辑注册表或规则文件，下一次 `ai-ensure` / `Project/install.ps1` 渲染就会生效。
 

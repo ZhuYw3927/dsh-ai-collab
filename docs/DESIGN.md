@@ -194,13 +194,31 @@ ai_log(record)
   `.cmd` 不能带 BOM（首行 `@echo off` 会失效），改由 `llm.cmd` 内 `chcp 65001` 统一控制台编码。
 - 中文写日志优先 `add -FromFile <utf8.json>`，避免长中文经命令行参数传递。
 
+### 5.6 全局纪律的随包模板（1.0.0）
+
+- `$DSH_HOME\disciplines\disciplines.json` v2 的行在 v1 字段（id/title/enabled/file/mode/trigger…）之外增加
+  `origin`（`bundled`/`user`）、`distribution`（`core`/`optional`/`embedded`）、`tags`、`version`、
+  `installedHash`、`forked`、`removed`；v1 注册表按 user 行读取，保持兼容。`global-sync` 会把无
+  `origin` 字段的 v1 旧行按 id 认领为 `bundled`（保留用户既有的 `enabled`/`mode`/`trigger`，只补
+  `distribution`/`version`/`tags` 并写入 `installedHash`；正文与模板一致则非 fork，不同则记 `forked:true`）；
+  显式写了 `origin:"user"` 的行永不被认领。
+- 随包模板由 `Project/template/global-disciplines/manifest.json`（+ `_preamble.md` + 各模块正文）描述；
+  正文只通过 `ai_discipline` 的显式动作 `global-sync` 写入 `$DSH_HOME\disciplines\`，`ai-ensure` /
+  `install.ps1` 不会偷偷写全局文件。
+- 保护规则：首次种子写入 `installedHash`；本地正文哈希仍等于 `installedHash` 才允许随包更新；用户改过
+  正文则置 `forked:true` 且永不覆盖。`global-remove` 对 bundled 模块只记墓碑（`removed:true`），
+  `global-sync` 不复活，`global-restore` 撤销墓碑并按需从模板补回缺失正文。任何写入前备份到
+  `_backup\w5-<stamp>\`；无变化不写、不备份（幂等）。
+- `ai_discipline` 的 `global-list` 读取项目 `.ai/placeholders.json`：`MCU`/`TOOLCHAIN` 非空且不是
+  `N/A` 时，对尚未启用、未移除的 `embedded` 模块给出 `embeddedHint` 建议（只提示，不自动启用）。
+
 ## 6. 工具设计
 
 | 工具 | 作用 | 关键参数 | 主要副作用 | 典型失败 |
 |---|---|---|---|---|
 | `ai_status` | 接手项目第一步 | `tail`（默认 `maxTail`） | 无（只读） | `.ai/` 不存在 → 提示先 `ai_init` |
 | `ai_log` | 追加工作记录 | action/status/summary/files/verification/tags/updates/issue/next/refs | 追加日志、更新状态、重绘 TASKS/HTML/看板/交接 | 超长、枚举非法、blocked 缺 issue |
-| `ai_check` | 校验日志与状态 | `sensitive` | 只读 | 必填缺失、ts 倒退、id 重复、JSON 不可解析 |
+| `ai_check` | 校验日志与状态 | `sensitive` | 只读 | 必填缺失、ts 倒退、id 重复、JSON 不可解析；§8 纪律漂移；占位符台账：AGENTS.md 残留 `{{...}}` / BUILD_VERIFY 缺失或为空（errors），BUILD_VERIFY 仍是安装器默认句 / 模板 token 与 `.ai/placeholders.json` 键不符（warnings，另附 `placeholders` 报告） |
 | `ai_board` | 汇总同级项目状态 | — | 只读（不写 board.md） | 父目录无 `.ai` |
 | `ai_init` | 接入/同步当前工作区 | — | 建 `.ai`、升级模板、重渲染 AGENTS.md、刷新看板 | 临时目录/非项目 → 拒绝接入 |
 | `ai_discipline` | 纪律增删启停 | list/add/enable/disable/remove/global-* | 写 `.ai/disciplines/` 并重渲染 §8；global-* 重写 `$DSH_HOME/AGENTS.md` | 全局未 migrate、id 非法 |
@@ -287,7 +305,7 @@ TASKS.html 的待办列表合并三个来源：手工 `todos.json`、`status: to
 | 无 DSH 环境 | `Project/ai-ensure.ps1` + `.ai/llm.cmd`（status/tail/add/check/board/todo/tasks） | Windows PowerShell 5.1 |
 
 全局纪律（`$DSH_HOME/AGENTS.md`，由 `ai_discipline global-*` 管理）随每个会话注入；
-项目纪律默认启用即内联进 AGENTS.md §8；声明为按需（`mode: indexed` + `trigger`）的规则只在 §8 保留清单行与"触发前必读"索引，正文留在 `.ai/disciplines/rules/`，`ai_check` 会审计漂移；停用只保留清单行。全局模块无法对单个项目关闭——已知限制。
+项目纪律默认启用即内联进 AGENTS.md §8；声明为按需（`mode: indexed` + `trigger`）的规则只在 §8 保留清单行与"触发前必读"索引，正文留在 `.ai/disciplines/rules/`，`ai_check` 会审计漂移；停用只保留清单行。形态选择：高频红线、违反即事故的规则用 `inline`（常驻），低频、流程性 / 参考型规则用 `indexed`（省常驻 token，但靠模型按 `trigger` 自判去读，无自动加载）；分类指引见 `docs/workflow.md` §7。全局模块无法对单个项目关闭——已知限制。
 
 ## 10. 已知限制与风险（审查重点）
 

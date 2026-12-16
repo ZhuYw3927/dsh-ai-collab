@@ -27,7 +27,8 @@ import { broadSensitiveHits, strictSensitiveHits } from './lib/sensitive.js'
 import {
   addGlobalModule, auditProject, listProject, loadGlobal, loadProject, migrateGlobal,
   normaliseRegistry, projectDir, projectRegistryPath, projectRulesDir, removeGlobalModule,
-  renderGlobalFile, renderProjectSection, setGlobalEnabled, ID_RE,
+  renderGlobalFile, renderProjectSection, setGlobalEnabled, restoreGlobalModule,
+  syncGlobalBundled, loadBundledManifest, readBundledVersion, ID_RE,
 } from './lib/disciplines.js'
 import { buildHandoff, inheritPrompt, writeSessionBoot } from './lib/handoff.js'
 import { addRisk, addTodo, activeRiskTitles, readTodos, removeRisk, removeTodo, setRiskStatus, setTodoStatus, TODO_STATUSES, todoCounts, updateTodo } from './lib/todos.js'
@@ -185,6 +186,58 @@ function readJson(path) {
 function readLines(path) {
   if (!existsSync(path)) return []
   return readFileSync(path, 'utf8').replace(/\r\n/g, '\n').split('\n').filter((l) => l.trim().length > 0)
+}
+
+/** `Project/install.ps1` 注入的默认 §4 文案（无 BUILD_VERIFY 时）；本仓自检据此提示"仍是默认句"。 */
+const BUILD_VERIFY_DEFAULT = '先跑项目自带的检查命令（如 npm run check 或编译），再跑全量测试并记录用例数'
+/** 安装器自己注入、不来自 placeholders 的 token（与 Project/install.ps1 对应，出现漏项时在此补）。 */
+const INSTALLER_TOKENS = new Set(['DISCIPLINE_TABLE', 'DISCIPLINE_RULES', 'NOW'])
+
+/**
+ * 占位符台账（只读）：对比插件模板 `Project/AGENTS.template.md` 的 token 与项目 `.ai/placeholders.json` 的键。
+ * - AGENTS.md 里残留的 `{{X}}` → errors；
+ * - BUILD_VERIFY 缺失/为空 → errors；仍是安装器默认句 → warnings；
+ * - 模板用到而 placeholders 没有的键 → warnings（模板对应位置会保留 `{{X}}`）；
+ * - placeholders 有但模板没用的键 → warnings（unused）。
+ * 不写任何文件。
+ */
+function auditPlaceholders(root) {
+  const errors = []
+  const warnings = []
+  const agents = readText(join(root, 'AGENTS.md')) || ''
+  const tpl = readText(join(PKG_ROOT, 'Project', 'AGENTS.template.md')) || ''
+  const phPath = join(aiDir(root), 'placeholders.json')
+  const phExists = existsSync(phPath)
+  const ph = readJson(phPath)
+  const hasPh = !!ph && typeof ph === 'object' && !Array.isArray(ph)
+  if (phExists && !hasPh) errors.push('placeholders.json 不可解析或不是 JSON 对象')
+  const tokens = [...new Set([...tpl.matchAll(/\{\{([A-Z][A-Z0-9_]*)\}\}/g)].map((m) => m[1]))]
+  const used = tokens.filter((t) => !INSTALLER_TOKENS.has(t)).sort()
+  const keys = hasPh ? Object.keys(ph) : []
+  const unresolved = [...new Set([...agents.matchAll(/\{\{([A-Z][A-Z0-9_]*)\}\}/g)].map((m) => m[1]))].sort()
+  for (const t of unresolved) errors.push(`AGENTS.md 仍有未替换占位符: {{${t}}}`)
+  const missing = hasPh ? used.filter((t) => !keys.includes(t)) : used.slice()
+  const unused = hasPh ? keys.filter((k) => !tokens.includes(k)).sort() : []
+  if (!hasPh && phExists) { /* 已报 error */ }
+  if (hasPh) {
+    if (missing.length) warnings.push(`placeholders.json 缺少模板引用的键: ${missing.join(', ')}（模板对应位置会保留 {{...}}）`)
+    const bv = ph.BUILD_VERIFY
+    if (bv == null || String(bv).trim() === '') {
+      errors.push('BUILD_VERIFY 缺失或为空（§4 构建验证命令未配置）')
+    } else if (String(bv).trim() === BUILD_VERIFY_DEFAULT) {
+      warnings.push('BUILD_VERIFY 仍是安装器默认句，建议在 .ai/placeholders.json 填真实构建/测试命令')
+    }
+  }
+  return {
+    report: {
+      template: tpl ? 'ok' : 'missing',
+      placeholders: hasPh ? 'ok' : (phExists ? 'invalid' : 'missing'),
+      tokens: used.length,
+      used, unused, missing, unresolved
+    },
+    errors,
+    warnings
+  }
 }
 
 function recordErrors(rec, lineNo) {
@@ -624,7 +677,7 @@ function registerTools(ctx, opts, defineTool, spec) {
   registered.push('ai_check')
   ctx.tools.register(defineTool({
     name: 'ai_check',
-    description: '校验 .ai/log.jsonl（必填字段/枚举/ts 单调/id 唯一）与 status.json 的可解析性；sensitive=true 时按 SECURITY.md 规则扫描疑似敏感信息。',
+    description: '校验 .ai/log.jsonl（必填字段/枚举/ts 单调/id 唯一）与 status.json 的可解析性；审计 §8 纪律漂移与占位符台账（AGENTS.md 残留 {{...}}、BUILD_VERIFY 缺失或仍是默认句、模板 token 与 .ai/placeholders.json 键对照）；sensitive=true 时按 SECURITY.md 规则扫描疑似敏感信息。',
     parameters: { sensitive: { type: 'boolean', description: '同时扫描日志/status/AGENTS.md/TASKS.md/todos.json 中的疑似敏感信息（提交前用）' } },
     output,
     async execute(args, exec) {
@@ -668,7 +721,9 @@ function registerTools(ctx, opts, defineTool, spec) {
       } catch (error) {
         errors.push(`§8 审计失败: ${error?.message || error}`)
       }
-      return { root: r, records: readLines(logPath(r)).length, errors }
+      const phAudit = auditPlaceholders(r)
+      for (const e of phAudit.errors) errors.push(`占位符: ${e}`)
+      return { root: r, records: readLines(logPath(r)).length, errors, warnings: phAudit.warnings, placeholders: phAudit.report }
     }
   }))
 
@@ -753,8 +808,9 @@ function registerTools(ctx, opts, defineTool, spec) {
         enum: [
           'list', 'add', 'update', 'enable', 'disable', 'remove',
           'global-list', 'global-migrate', 'global-add', 'global-enable', 'global-disable', 'global-remove',
+          'global-sync', 'global-restore',
         ],
-        description: '项目动作直接改 .ai\\disciplines\\ 并重渲染 §8；global-* 动作改 $DSH_HOME\\disciplines\\ 并重写全局 AGENTS.md。',
+        description: '项目动作直接改 .ai\\disciplines\\ 并重渲染 §8；global-* 动作改 $DSH_HOME\\disciplines\\ 并重写全局 AGENTS.md。global-sync 只显式地把随包 bundled 纪律同步进 $DSH_HOME（种子首次写入、未改动正文随包更新、用户改动保留为 forked）；global-restore 撤销随包模块的移除墓碑。',
       },
       id: { type: 'string', description: '纪律 id（2–41 位小写字母/数字/连字符）' },
       title: { type: 'string', description: 'add / global-add 的标题' },
@@ -834,16 +890,49 @@ function registerTools(ctx, opts, defineTool, spec) {
       // ---------- global modules ----------
       if (action === 'global-list') {
         const state = loadGlobal()
+        const bundled = loadBundledManifest()
+        const synced = readBundledVersion(state.dir)
+        let embeddedHint = null
+        try {
+          const ph = readJson(join(r, '.ai', 'placeholders.json')) || {}
+          const looksMc = (v) => {
+            const s = String(v ?? '').trim()
+            return s !== '' && !/^(n\/a|none|无|-|—)$/i.test(s)
+          }
+          if (looksMc(ph.MCU) || looksMc(ph.TOOLCHAIN)) {
+            const embedded = (state.modules.length ? state.modules : state.fallback)
+              .filter((m) => m.distribution === 'embedded' && !m.enabled && !m.removed)
+              .map((m) => m.id)
+            if (embedded.length > 0) {
+              embeddedHint = `检测到项目使用 MCU/工具链，可按需启用 embedded 纪律: ${embedded.join(', ')}（ai_discipline action:"global-enable", id:"<id>"）`
+            }
+          }
+        } catch { /* 提示是 best-effort，读不到 placeholders 时忽略 */ }
         return {
           root: r,
           home: state.dir,
           agents: state.agentsPath,
           generated: state.generated,
-          modules: (state.modules.length ? state.modules : state.fallback).map((m) => ({ id: m.id, title: m.title, enabled: m.enabled, file: m.file, priority: m.priority, hash: m.hash })),
+          modules: (state.modules.length ? state.modules : state.fallback).map((m) => ({
+            id: m.id, title: m.title, enabled: m.enabled, file: m.file, priority: m.priority, hash: m.hash,
+            origin: m.origin || 'user', distribution: m.distribution || '', version: m.version || '',
+            mode: m.mode || 'inline', trigger: m.trigger || '', forked: m.forked === true, removed: m.removed === true,
+          })),
+          bundled: bundled
+            ? { present: true, manifestVersion: bundled.manifestVersion, hash: bundled.hash, synced: Boolean(synced), pendingUpdate: synced !== bundled.hash }
+            : { present: false, hash: '', synced: Boolean(synced), pendingUpdate: true },
+          embeddedHint,
         }
       }
       if (action === 'global-migrate') {
         return { ok: true, ...migrateGlobal({ force: args?.force === true }) }
+      }
+      if (action === 'global-sync') {
+        return { ok: true, action, ...syncGlobalBundled() }
+      }
+      if (action === 'global-restore') {
+        const module = restoreGlobalModule(id)
+        return { ok: true, action, id, module: { id: module.id, title: module.title, enabled: module.enabled }, render: renderGlobalFile() }
       }
       if (action === 'global-add') {
         const module = addGlobalModule({ id, title: args?.title, body: args?.body, priority: args?.priority })
@@ -983,4 +1072,4 @@ function registerTools(ctx, opts, defineTool, spec) {
 }
 
 // 仅供测试与调试：不要在插件内部依赖这些内部函数。
-export const __internals = { recordErrors, appendRecord, readLines, nowIso, newId, refreshTasks, syncArtifacts, SCAFFOLD_SUPPORTED }
+export const __internals = { recordErrors, appendRecord, readLines, nowIso, newId, refreshTasks, syncArtifacts, SCAFFOLD_SUPPORTED, auditPlaceholders, BUILD_VERIFY_DEFAULT }

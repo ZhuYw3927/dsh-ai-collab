@@ -24,10 +24,10 @@
 发布 = 对外分发，属高危动作，按 §8 项目纪律（如 `P-release-sanitized`）执行：
 
 1. `npm run check` + 全量测试通过；
-2. `npm pack --dry-run` 检查文件清单，不得出现 `.ai/`、本地工作记录、`AGENTS.md`、`TASKS.html`、测试产物；
+2. `node scripts/scan-pack.mjs`（或 `npm run pack:scan`）过发布门禁：`npm pack --dry-run` 清单白名单（拒绝工作区 `.ai/`、`worklog/`、`AGENTS.md`、`TASKS.html`、`disciplines.json`）+ 实际 tarball 解包复扫本机路径、主机名、`DSH_HOME`、仓库根、令牌、私钥；有私有仓库名、内网域名等再加 `--deny <正则>`。退出码 0 通过 / 1 有问题 / 2 环境错误；
 3. 版本号只改 `package.json`，同步 `docs/CHANGELOG.md` 与详情页（README / `locale/*.json`）；
 4. `npm publish --access public`；服务端受理后约 2–3 分钟才生效，用 `npm view <pkg> version` 确认；
-5. **发布后复扫**：下载 tarball 解包，扫本机路径、账号、令牌、内网地址、其他私有仓库地址；
+5. **发布后复扫**：下载正式发布的 tarball 解包，用同一规则再扫一遍（本机路径、账号、令牌、内网地址、其他私有仓库地址）；
 6. 发现问题：先发补丁版本（`deprecate` 旧版），撤版需 npm 网页或 `--otp` 验证码。
 
 ## 4. 站点与市场

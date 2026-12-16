@@ -15,7 +15,7 @@ The point: any AI tool working in the repo (DSH, Claude Code, Cursor, Copilot, C
 
 > **Visual introduction (中文):** <https://ZhuYw3927.github.io/dsh-ai-collab/>
 
-> Status: **0.9.1, experimental**. Published on npm as [`dsh-ai-collab`](https://www.npmjs.com/package/dsh-ai-collab) and listed in the community plugin market — see [Known limitations](#known-limitations).
+> Status: **0.9.2, experimental**. Published on npm as [`dsh-ai-collab`](https://www.npmjs.com/package/dsh-ai-collab) and listed in the community plugin market — see [Known limitations](#known-limitations).
 
 ## What it does
 
@@ -219,6 +219,15 @@ The plugin is mounted from outside `app.asar` (a `link:`/absolute path), so the 
   modules. Every change re-renders `AGENTS.md` from the enabled modules only.
 - Disabling a global module is real: the text disappears from the injected file. It cannot be
   overridden per project, because DSH injects the global file unconditionally.
+- **Bundled global disciplines**: the plugin ships a global template (`manifest.json` + `_preamble.md` +
+  module bodies). Only the explicit `ai_discipline` action `global-sync` merges it into
+  `$DSH_HOME/disciplines/` (`core` modules start enabled, `optional` ones disabled; a body is refreshed
+  only while its content still matches `installedHash`, user edits mark it `forked` and are never
+  overwritten; writes are backed up first; a no-op run writes nothing). `global-restore` clears the
+  tombstone left by `global-remove` on a bundled module, and `global-sync` never resurrects it.
+  `global-list` reports `bundled {present, manifestVersion, hash, synced, pendingUpdate}`.
+- Global modules may also use `mode:"indexed"` (index row only, `启用·按需`); global and project
+  index lines share the `按需纪律` block of `AGENTS.md` §8.
 
 ### Resident red lines + on-demand manual
 
@@ -243,7 +252,10 @@ The factory global disciplines come in two tiers:
 - `ai_discipline action:"add" | "enable" | "disable" | "remove"` edits the registry and re-renders
   the workspace. Section **§8** of `AGENTS.md` (generated zone) lists every global module (G0…,
   read-only) and every project rule (P-…). The body of each **enabled** project rule is inlined
-  into §8, so it is part of the prompt of the project; a disabled rule keeps only its table row.
+  into §8 by default (`mode:"inline"`), so it is part of the prompt of the project; a rule declared
+  `mode:"indexed"` + `trigger` keeps only an index line in §8 and its body in `rules/`, read on
+  demand when the `trigger` fires; a disabled rule keeps only its table row. See `.ai/docs/workflow.md`
+  §7 for which form to choose.
 - `ai_check` audits §8 against the registry and reports drift: an enabled rule whose body is
   missing, a disabled rule still inlined, or a registry that cannot be read.
 - Raw format is intentionally plain: any human can edit the registry or the rule files; the next
