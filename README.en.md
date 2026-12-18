@@ -15,7 +15,7 @@ The point: any AI tool working in the repo (DSH, Claude Code, Cursor, Copilot, C
 
 > **Visual introduction (中文):** <https://ZhuYw3927.github.io/dsh-ai-collab/>
 
-> Status: **0.9.2, experimental**. Published on npm as [`dsh-ai-collab`](https://www.npmjs.com/package/dsh-ai-collab) and listed in the community plugin market — see [Known limitations](#known-limitations).
+> Status: **1.0.1, experimental**. Published on npm as [`dsh-ai-collab`](https://www.npmjs.com/package/dsh-ai-collab) and listed in the community plugin market — see [Known limitations](#known-limitations).
 
 ## What it does
 
@@ -221,11 +221,17 @@ The plugin is mounted from outside `app.asar` (a `link:`/absolute path), so the 
   overridden per project, because DSH injects the global file unconditionally.
 - **Bundled global disciplines**: the plugin ships a global template (`manifest.json` + `_preamble.md` +
   module bodies). Only the explicit `ai_discipline` action `global-sync` merges it into
-  `$DSH_HOME/disciplines/` (`core` modules start enabled, `optional` ones disabled; a body is refreshed
-  only while its content still matches `installedHash`, user edits mark it `forked` and are never
-  overwritten; writes are backed up first; a no-op run writes nothing). `global-restore` clears the
-  tombstone left by `global-remove` on a bundled module, and `global-sync` never resurrects it.
-  `global-list` reports `bundled {present, manifestVersion, hash, synced, pendingUpdate}`.
+  `$DSH_HOME/disciplines/` (`core` modules start enabled, `optional`/`embedded` ones disabled; a body is
+  refreshed only while its content still matches `installedHash`, user edits mark it `forked` and are
+  never overwritten; writes are backed up first; a no-op run writes nothing). `global-sync` also
+  recomputes the expected `$DSH_HOME/AGENTS.md`: a corrupted or deleted file is backed up and re-rendered
+  (line-ending-only differences are not drift), and the next run is a no-op. `global-restore` clears the
+  tombstone left by `global-remove` on a bundled module (`global-remove` keeps the row as a tombstone and
+  archives the body; `global-sync` never resurrects it): by default it reuses the newest archived body in
+  `_archive` (keeping `forked`) and only falls back to the bundled body when there is none;
+  `resetBody:true` forces the bundled body and clears `forked`. It returns `module.forked` and
+  `module.bodySource` (`archive` / `bundle` / `existing`). `global-list` reports
+  `bundled {present, manifestVersion, hash, synced, pendingUpdate}`.
 - Global modules may also use `mode:"indexed"` (index row only, `启用·按需`); global and project
   index lines share the `按需纪律` block of `AGENTS.md` §8.
 
@@ -233,9 +239,13 @@ The plugin is mounted from outside `app.asar` (a `link:`/absolute path), so the 
 
 The factory global disciplines come in two tiers:
 
-- **Resident** (`$DSH_HOME/AGENTS.md`, injected into every session): only rules 0–6 — the mandatory
-  first step, read-only and permissions, git/rollback red lines, untrusted external data, ask when
-  unsure, no sycophancy, align-and-verify loop.
+- **Twelve bundled modules**: `core` (G0–G6, seven rules) are enabled by default and written straight
+  into `$DSH_HOME/AGENTS.md` — the mandatory first step, read-only and permissions, git/rollback red
+  lines, untrusted external data, ask when unsure, no sycophancy, align-and-verify loop. `optional`
+  (G7 reference-first, G8 no unapproved additions, G9 structure alignment, G11 model attribution) and
+  `embedded` (G10 no direct low-level calls) are disabled by default; enable them with `global-enable`
+  (G8/G9 are `indexed` and only leave an index row in §8; when the project declares an MCU/toolchain,
+  `global-list` gives an `embeddedHint` for disabled `embedded` modules but never auto-enables them).
 - **On demand** (`.ai/docs/rules-full.md` inside each project, read only when needed): the details of
   the old G2/G4/G5/G7/G9–G11, sensitive data and hard boundaries, plus embedded E1–E4 (hardware facts
   and ABI, ISRs and registers, flashing red lines, on-target evidence). Resident rule 6 points to it
@@ -243,8 +253,8 @@ The factory global disciplines come in two tiers:
 - `Project/install.ps1` copies the manual to `.ai/docs/rules-full.md` and refreshes it with the
   framework (template: `Project/template/.ai/docs/rules-full.md`); the leading table maps old G
   numbers to their new home.
-- Retired modules are kept under `$DSH_HOME/disciplines/_backup/`, and `ai_discipline global-list`
-  now shows only 0–6.
+- Retired modules are kept under `$DSH_HOME/disciplines/_backup/`; `ai_discipline global-list` shows
+  all bundled modules (G0–G11) with their enabled state.
 
 ### Project (`.ai/disciplines/`)
 
@@ -443,7 +453,7 @@ get the mandatory "step 0" behaviour in every session:
 
 ```powershell
 npm run check     # node --check index.js + lib/*.js
-npm test          # 47 tests: tool contract, config, task rendering, AGENTS.md preservation, atomic/lock/discipline/handoff/render
+ npm test          # full suite: tool contract, config, task rendering, AGENTS.md preservation, atomic/lock/discipline/handoff/render
 npm pack --dry-run
 ```
 

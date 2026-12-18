@@ -2,7 +2,7 @@
 
 > 版本基线：`0.8.0`（提交 `b24a857`，2026-11-30 根目录归档后）
 > 用途：供人工审查「目标需求 → 设计取舍 → 实现要点 → 风险边界」是否自洽
-> 证据来源：本仓库源码与 47 个测试、默认工作区 `.ai/` 记录（47 条）、
+> 证据来源：本仓库源码与 `npm test` 测试套件、默认工作区 `.ai/` 记录（47 条）、
 > 历史会话 `session-58c2a57e…` 中 81 条真实用户指令（2026-11-04 至 2026-11-30）
 > 阅读顺序建议：§2 需求 → §4 协议 → §6 工具 → §10 限制 → §11 审查清单
 
@@ -211,6 +211,11 @@ ai_log(record)
   `_backup\w5-<stamp>\`；无变化不写、不备份（幂等）。
 - `ai_discipline` 的 `global-list` 读取项目 `.ai/placeholders.json`：`MCU`/`TOOLCHAIN` 非空且不是
   `N/A` 时，对尚未启用、未移除的 `embedded` 模块给出 `embeddedHint` 建议（只提示，不自动启用）。
+- 修复（1.0.1）：`global-sync` 把期望的全局 `AGENTS.md`（归一化换行后比较）纳入写入判定：文件被改坏或
+  删除时先备份再重渲染修复，返回 `agentsChanged`；修复后再次执行幂等（`changed:false`）。
+- 修复（1.0.1）：`global-restore` 默认优先复用 `_archive` 中该模块最新的归档正文（保留 `forked`），
+  没有归档才回退随包正文；`resetBody:true` 才强制用随包正文覆盖并清 `forked`。返回
+  `module.forked` 与 `module.bodySource`（`archive` / `bundle` / `existing`）。
 
 ## 6. 工具设计
 
@@ -286,7 +291,7 @@ TASKS.html 的待办列表合并三个来源：手工 `todos.json`、`status: to
 ### 8.5 版本发布（维护者视角）
 
 ```
-改代码 → npm run check → npm test（47 个）
+改代码 → npm run check → npm test（全量）
   → 更新 CHANGELOG.md（Unreleased → x.y.z）+ README/DETAIL/DESIGN
   → 记录 ai_log(action doc/build) + ai_check
   → git commit（单次）→ tag → npm publish

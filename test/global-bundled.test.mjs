@@ -196,3 +196,79 @@ test('v1 旧行（无 origin）被认领为 bundled：保留开关与 mode/trigg
   })
   rmSync(bundleRoot, { recursive: true, force: true })
 })
+
+test('H4′：全局 AGENTS.md 被写坏或删除后 sync 重渲染修复，二次幂等（换行差异不算漂移）', () => {
+  const bundleRoot = temp('bundle')
+  const dir = makeBundle(bundleRoot)
+  withHome((home) => {
+    const first = syncGlobalBundled({ bundled: dir })
+    assert.equal(first.changed, true)
+    const agentsPath = join(home, 'AGENTS.md')
+    const good = readFileSync(agentsPath, 'utf8')
+
+    writeFileSync(agentsPath, '# 被改坏\n', 'utf8')
+    const repaired = syncGlobalBundled({ bundled: dir })
+    assert.equal(repaired.changed, true)
+    assert.equal(repaired.agentsChanged, true)
+    assert.equal(readFileSync(agentsPath, 'utf8'), good, '写坏后重渲染恢复')
+    assert.ok(existsSync(join(repaired.backup, 'AGENTS.md')), '修复前已备份坏文件')
+    assert.equal(readFileSync(join(repaired.backup, 'AGENTS.md'), 'utf8'), '# 被改坏\n')
+
+    const again = syncGlobalBundled({ bundled: dir })
+    assert.equal(again.changed, false, '修复后二次 sync 幂等')
+    assert.equal(again.agentsChanged, false)
+
+    rmSync(agentsPath)
+    const recreated = syncGlobalBundled({ bundled: dir })
+    assert.equal(recreated.changed, true)
+    assert.equal(recreated.agentsChanged, true)
+    assert.equal(readFileSync(agentsPath, 'utf8'), good, '删除后重渲染恢复')
+
+    writeFileSync(agentsPath, good.replace(/\n/g, '\r\n'), 'utf8')
+    const crlf = syncGlobalBundled({ bundled: dir })
+    assert.equal(crlf.changed, false, '仅换行差异不触发重写')
+  })
+  rmSync(bundleRoot, { recursive: true, force: true })
+})
+
+test('H5′：restore 默认复用 _archive 正文并保留 forked；resetBody 才强制随包正文并清 forked', () => {
+  const bundleRoot = temp('bundle')
+  const dir = makeBundle(bundleRoot)
+  const bundleG0 = '## 0. 先跑第 0 步\n\nrun ensure\n'
+  withHome((home) => {
+    syncGlobalBundled({ bundled: dir })
+    const g0path = join(home, 'disciplines', 'g0.md')
+    const custom = '## 0. 先跑第 0 步\n\n本地定制 fork\n'
+    writeFileSync(g0path, custom, 'utf8')
+    syncGlobalBundled({ bundled: dir }) // 标记 forked
+    assert.equal(loadGlobal().registry.modules.find((m) => m.id === 'g0').forked, true)
+
+    removeGlobalModule({ id: 'g0' })
+    assert.equal(existsSync(g0path), false, 'remove 把正文移入 _archive')
+
+    const restored = restoreGlobalModule('g0', { bundled: dir })
+    assert.equal(restored.removed, false)
+    assert.equal(restored.enabled, true)
+    assert.equal(restored.bodySource, 'archive')
+    assert.equal(readFileSync(g0path, 'utf8'), custom, '默认恢复归档正文，保留用户 fork')
+    const row = loadGlobal().registry.modules.find((m) => m.id === 'g0')
+    assert.equal(row.forked, true)
+    assert.equal(row.removed, false)
+
+    assert.throws(() => restoreGlobalModule('g0', { bundled: dir }), /未处于移除/, '非墓碑状态且不带 resetBody 时拒绝')
+
+    const reset = restoreGlobalModule('g0', { bundled: dir, resetBody: true })
+    assert.equal(reset.bodySource, 'bundle')
+    assert.equal(readFileSync(g0path, 'utf8'), bundleG0, 'resetBody 用随包正文覆盖')
+    assert.equal(loadGlobal().registry.modules.find((m) => m.id === 'g0').forked, false)
+
+    // 没有归档文件时回退到随包正文。
+    removeGlobalModule({ id: 'g0' })
+    rmSync(join(home, 'disciplines', '_archive'), { recursive: true, force: true })
+    const fallback = restoreGlobalModule('g0', { bundled: dir })
+    assert.equal(fallback.bodySource, 'bundle')
+    assert.equal(readFileSync(g0path, 'utf8'), bundleG0)
+    assert.equal(loadGlobal().registry.modules.find((m) => m.id === 'g0').forked, false)
+  })
+  rmSync(bundleRoot, { recursive: true, force: true })
+})

@@ -316,10 +316,23 @@ export function syncGlobalBundled({ bundled = bundledDir() } = {}) {
   const previousHash = readBundledVersion(dir)
   const versionChanged = previousHash !== bundle.hash
   const pendingWrites = bodyPlans.filter((p) => p.action === 'seed' || p.action === 'update')
-  const anyWrite = registryChanged || versionChanged || pendingWrites.length > 0 || Boolean(preambleText)
+  // Expected AGENTS.md after this sync (line endings normalised for comparison).
+  const pendingById = new Map(pendingWrites.map((p) => [p.id, p.text]))
+  const expectedPreamble = readText(preamblePath) || preambleText || `<!-- ${GLOBAL_MARK} -->\n`
+  const modulesForRender = registry.modules.map((m) => ({
+    ...m,
+    body: pendingById.has(m.id) ? pendingById.get(m.id) : readText(join(dir, m.file)) || '',
+  }))
+  const expectedAgents = renderGlobal(expectedPreamble, modulesForRender)
+  const agentsPath = globalAgentsPath()
+  const previousAgents = existsSync(agentsPath) ? readText(agentsPath) : null
+  const normEol = (s) => String(s).replace(/\r\n/g, '\n')
+  const agentsChanged = previousAgents === null || normEol(previousAgents) !== normEol(expectedAgents)
+  const anyWrite = registryChanged || versionChanged || pendingWrites.length > 0 || Boolean(preambleText) || agentsChanged
   const summary = {
     ok: true,
     changed: anyWrite,
+    agentsChanged,
     added: merged.added,
     refreshed: merged.refreshed,
     adopted: merged.adopted,
@@ -340,7 +353,7 @@ export function syncGlobalBundled({ bundled = bundledDir() } = {}) {
     backupFileTo(src, dest)
   }
   backupOne(regPath, 'disciplines.json')
-  backupOne(globalAgentsPath(), 'AGENTS.md')
+  backupOne(agentsPath, 'AGENTS.md')
   backupOne(bundledVersionPath(dir), '.bundled-version')
   for (const p of pendingWrites) backupOne(join(dir, p.file), p.file)
 
@@ -357,28 +370,53 @@ function backupFileTo(src, dest) {
 }
 
 /** Undo a bundled `global-remove` tombstone (restores body from the bundle when missing). */
-export function restoreGlobalModule(id, { bundled = bundledDir() } = {}) {
+export function restoreGlobalModule(id, { bundled = bundledDir(), resetBody = false } = {}) {
   const state = loadGlobal()
   const target = state.registry.modules.find((m) => m.id === id)
   if (!target) throw new Error(`全局纪律不存在: ${id}`)
-  if (!target.removed) throw new Error(`全局纪律未处于移除（墓碑）状态: ${id}`)
+  if (!target.removed && !resetBody) throw new Error(`全局纪律未处于移除（墓碑）状态: ${id}`)
+  const localPath = join(state.dir, target.file)
+  const bundle = target.origin === 'bundled' ? loadBundledManifest(bundled) : null
+  const bm = bundle?.modules.find((x) => x.id === id)
+  const bundledText = bm ? readText(join(bundle.dir, bm.file)) : ''
+  let bodySource = 'existing'
   target.removed = false
   target.enabled = true
-  if (target.origin === 'bundled') {
-    const localPath = join(state.dir, target.file)
-    if (!existsSync(localPath)) {
-      const bundle = loadBundledManifest(bundled)
-      const m = bundle?.modules.find((x) => x.id === id)
-      const bundledText = m ? readText(join(bundle.dir, m.file)) : ''
-      if (bundledText) {
-        writeFileAtomic(localPath, bundledText)
-        target.installedHash = hashText(bundledText)
-        target.forked = false
-      }
+  if (resetBody) {
+    if (!bundledText) throw new Error(`找不到随包正文，无法 resetBody: ${id}`)
+    writeFileAtomic(localPath, bundledText)
+    target.installedHash = hashText(bundledText)
+    target.forked = false
+    bodySource = 'bundle'
+  } else if (!existsSync(localPath)) {
+    // Plan A: reuse the newest archived body (keeps the user's fork); only fall back to the bundle.
+    const archived = latestArchivedBody(state.dir, target.file)
+    if (archived !== null) {
+      writeFileAtomic(localPath, archived)
+      bodySource = 'archive'
+    } else if (bundledText) {
+      writeFileAtomic(localPath, bundledText)
+      bodySource = 'bundle'
+    }
+    if (bodySource !== 'existing' && bundledText) {
+      target.forked = bodySource === 'archive' ? hashText(archived) !== hashText(bundledText) : false
+      target.installedHash = hashText(bundledText)
     }
   }
   writeRegistry(globalRegistryPath(), state.registry)
-  return target
+  return { ...target, bodySource }
+}
+
+/** Newest `_archive/<id>.<stamp>.md` written by `removeGlobalModule`; null when none. */
+function latestArchivedBody(dir, file) {
+  const archiveDir = join(dir, '_archive')
+  if (!existsSync(archiveDir)) return null
+  const prefix = `${basename(file).replace(/\.md$/i, '')}.`
+  const names = readdirSync(archiveDir)
+    .filter((n) => n.startsWith(prefix) && n.endsWith('.md'))
+    .sort()
+  if (names.length === 0) return null
+  return readText(join(archiveDir, names[names.length - 1]))
 }
 
 export function renderGlobal(preamble, modules) {

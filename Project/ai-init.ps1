@@ -80,6 +80,7 @@ else {
                 '| `.ai\` | 可改 | 日志 / 状态 / 变更记录；**不入库** |'
             )
             BUILD_CMD       = 'TODO：填完整构建命令'
+            BUILD_VERIFY    = 'TODO：填写构建+验证完整命令（如 npm run check; npm test）'
             OUTPUT_DIR      = 'TODO：产物目录'
             FLASH_NOTE      = 'TODO：烧录地址 / 调试串口'
             CONSTRAINT_1    = 'TODO：必须保持不变的行为/配置'

@@ -11,6 +11,9 @@
       4) 兄弟项目 status.json 比 ..\.ai\board.md 新 → 刷新看板。
 
     输出一行 JSON：{"ok":true,"adopted":true,"agentsUpdated":false,"filesUpdated":true,"boardUpdated":false,...}
+    1.0.1：installer 门禁未通过（占位符缺键 / 片段降级需 -AllowSectionLoss）时输出
+    ok=false、agentsBlocked=true、agentsMessage=失败原因，exit 1，且不写 framework-hash。
+    -DryRun 只预演（透传给 install.ps1 -DryRun），不写任何文件。
 
 .EXAMPLE
     & "$env:DSH_HOME\tools\ai-ensure.ps1" -Root "<project-root>"
@@ -26,7 +29,10 @@ param(
     [string]$Placeholders = '',
     [switch]$Force,
     [switch]$NoAgents,
-    [switch]$NoBoard
+    [switch]$NoBoard,
+    [switch]$DryRun,
+    [switch]$AllowPlaceholderDefaults,
+    [switch]$AllowSectionLoss
 )
 
 $ErrorActionPreference = 'Stop'
@@ -55,6 +61,9 @@ $changed = @()
 $adopted = Test-Path -LiteralPath $llmCmd
 $agentsUpdated = $false
 $filesUpdated = $false
+$agentsPreserved = $false
+$agentsBlocked = $false
+$agentsMessage = ''
 $boardUpdated = $false
 
 function Test-Adoptable([string]$Path) {
@@ -71,6 +80,10 @@ function Test-Adoptable([string]$Path) {
 if (-not $adopted) {
     if (-not (Test-Adoptable $Root)) {
         Out-Result @{ ok = $true; root = $Root; adopted = $false; reason = 'not-project'; ms = [int]$sw.ElapsedMilliseconds }
+        exit 0
+    }
+    if ($DryRun) {
+        Out-Result @{ ok = $true; root = $Root; adopted = $false; dryRun = $true; reason = 'dry-run: 将调用 ai-init 接入（未写入）'; ms = [int]$sw.ElapsedMilliseconds }
         exit 0
     }
     if (-not (Test-Path -LiteralPath $init)) {
@@ -97,13 +110,7 @@ if (-not [string]::IsNullOrWhiteSpace($Placeholders) -and (Test-Path -LiteralPat
 }
 if (-not $ph) {
     $localPh = Join-Path $ai 'placeholders.json'
-    $namedPh = ''
     if (Test-Path -LiteralPath $localPh) { $ph = $localPh }
-    elseif ($namedPh -and (Test-Path -LiteralPath $namedPh)) {
-        Copy-Item -LiteralPath $namedPh -Destination $localPh -Force
-        $ph = $localPh
-        $changed += 'placeholders-copied'
-    }
 }
 
 # ---------- 3. 框架副本 / AGENTS 同步 ----------
@@ -132,7 +139,6 @@ if ((Test-Path -LiteralPath $templateLlm) -and (Test-Path -LiteralPath $template
 if (-not $NoAgents) {
     $needAgents = $false
     $agentsGenerated = $false
-    $agentsPreserved = $false
     if (Test-Path -LiteralPath $agents) {
         $agentsText = [System.IO.File]::ReadAllText($agents, [System.Text.Encoding]::UTF8)
         $agentsGenerated = $agentsText.Contains('dsh-ai-collab:generated:start')
@@ -143,58 +149,94 @@ if (-not $NoAgents) {
     if ((Test-Path -LiteralPath $agents) -and -not $agentsGenerated) { $agentsPreserved = $true; if (-not ($changed -contains 'agents-preserved')) { $changed += 'agents-preserved' } }
     if ($Force) { $needAgents = $true; $needFiles = $true }
 
-    if (($needFiles -or $needAgents) -and $ph -and (Test-Path -LiteralPath $installer)) {
-        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installer -ProjectRoot $Root -Placeholders $ph *> $null
-        if ($LASTEXITCODE -eq 0) {
-            $agentsUpdated = $needAgents
-            $filesUpdated = $needFiles
-            if ($needFiles) { $changed += 'files' }
-            if ($needAgents) { $changed += 'agents' }
-            if ((Test-Path -LiteralPath $templateLlm) -and (Test-Path -LiteralPath $templateAgents)) {
-                [System.IO.File]::WriteAllText($hashMarker, (Get-FrameworkHash -Template $templateDir -AgentsTemplate $templateAgents), $Utf8NoBom)
+    if (($needFiles -or $needAgents) -and (Test-Path -LiteralPath $installer)) {
+        if (-not $ph) {
+            if ($needAgents) {
+                $agentsBlocked = $true
+                $agentsMessage = '缺少 .ai\placeholders.json：无法渲染 AGENTS.md（未写入）'
+            }
+        }
+        else {
+            $instArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $installer, '-ProjectRoot', $Root, '-Placeholders', $ph)
+            if ($DryRun) { $instArgs += '-DryRun' }
+            if ($AllowPlaceholderDefaults) { $instArgs += '-AllowPlaceholderDefaults' }
+            if ($AllowSectionLoss) { $instArgs += '-AllowSectionLoss' }
+            if ($Force) { $instArgs += '-Force' }
+            $agentsBefore = $null
+            if (Test-Path -LiteralPath $agents) { $agentsBefore = (Get-FileHash -LiteralPath $agents -Algorithm SHA256).Hash }
+            # PS 5.1：EAP=Stop 时对 native 命令做 2>&1 重定向会把 stderr 变成终止错误，这里临时放宽
+            $prevEap = $ErrorActionPreference
+            $ErrorActionPreference = 'Continue'
+            try {
+                $installerOut = & powershell.exe @instArgs 2>&1 | Out-String
+                $installerExit = $LASTEXITCODE
+            }
+            finally { $ErrorActionPreference = $prevEap }
+            if ($installerExit -eq 0) {
+                if (-not $DryRun) {
+                    $agentsAfter = $null
+                    if (Test-Path -LiteralPath $agents) { $agentsAfter = (Get-FileHash -LiteralPath $agents -Algorithm SHA256).Hash }
+                    # K1：按 AGENTS.md 前后 hash 判定是否真的改了（不再依赖 needAgents 的 mtime 推断）
+                    $agentsUpdated = ($agentsAfter -ne $null) -and ($agentsBefore -ne $agentsAfter)
+                    $filesUpdated = [bool]$needFiles
+                    if ($filesUpdated) { $changed += 'files' }
+                    if ($agentsUpdated) { $changed += 'agents' }
+                    if ((Test-Path -LiteralPath $templateLlm) -and (Test-Path -LiteralPath $templateAgents)) {
+                        [System.IO.File]::WriteAllText($hashMarker, (Get-FrameworkHash -Template $templateDir -AgentsTemplate $templateAgents), $Utf8NoBom)
+                    }
+                }
+            }
+            else {
+                $agentsBlocked = $true
+                $msgLines = @($installerOut -split "`r?`n" | Where-Object { $_ -and $_.Trim() -ne '' })
+                $agentsMessage = if ($msgLines.Count -gt 0) { (($msgLines | Select-Object -First 8) -join ' / ') } else { "installer 失败 (exit $installerExit)" }
             }
         }
     }
 }
 
-# ---------- 3b. 任务清单（默认工作区自动启用；其他工作区有标记时同样刷新） ----------
-$tasksMarker = Join-Path $ai 'tasks-enabled'
-if (($Root -match '(?i)\\deepseek-harness\\default-workspace$') -and -not (Test-Path -LiteralPath $tasksMarker)) {
-    New-Item -ItemType File -Force -Path $tasksMarker | Out-Null
-    $changed += 'tasks-enabled'
-}
-if (Test-Path -LiteralPath $tasksMarker) {
-    if (Test-Path -LiteralPath $llmCmd) {
+if (-not $DryRun) {
+    # ---------- 3b. 任务清单（默认工作区自动启用；其他工作区有标记时同样刷新） ----------
+    $tasksMarker = Join-Path $ai 'tasks-enabled'
+    if (($Root -match '(?i)\\deepseek-harness\\default-workspace$') -and -not (Test-Path -LiteralPath $tasksMarker)) {
+        New-Item -ItemType File -Force -Path $tasksMarker | Out-Null
+        $changed += 'tasks-enabled'
+    }
+    if ((Test-Path -LiteralPath $tasksMarker) -and (Test-Path -LiteralPath $llmCmd)) {
         & $llmCmd tasks *> $null
         if ($LASTEXITCODE -eq 0) { $changed += 'tasks' }
     }
-}
-# ---------- 4. 看板 ----------
-$parent = Split-Path -Parent $Root
-$board = Join-Path $parent '.ai\board.md'
-if (-not $NoBoard -and (Test-Path -LiteralPath $board) -and (Test-Path -LiteralPath $llmCmd)) {
-    $boardTime = (Get-Item -LiteralPath $board).LastWriteTimeUtc
-    $newer = $false
-    foreach ($d in (Get-ChildItem -LiteralPath $parent -Directory -Force -ErrorAction SilentlyContinue)) {
-        if ($d.Name.StartsWith('.') -or $d.Name.StartsWith('_')) { continue }
-        $s = Join-Path $d.FullName '.ai\status.json'
-        if ((Test-Path -LiteralPath $s) -and (Get-Item -LiteralPath $s).LastWriteTimeUtc -gt $boardTime) { $newer = $true; break }
-    }
-    if ($Force -or $newer -or $filesUpdated -or $agentsUpdated) {
-        & $llmCmd board -Root $parent *> $null
-        if ($LASTEXITCODE -eq 0) { $boardUpdated = $true; $changed += 'board' }
+    # ---------- 4. 看板 ----------
+    $parent = Split-Path -Parent $Root
+    $board = Join-Path $parent '.ai\board.md'
+    if (-not $NoBoard -and (Test-Path -LiteralPath $board) -and (Test-Path -LiteralPath $llmCmd)) {
+        $boardTime = (Get-Item -LiteralPath $board).LastWriteTimeUtc
+        $newer = $false
+        foreach ($d in (Get-ChildItem -LiteralPath $parent -Directory -Force -ErrorAction SilentlyContinue)) {
+            if ($d.Name.StartsWith('.') -or $d.Name.StartsWith('_')) { continue }
+            $s = Join-Path $d.FullName '.ai\status.json'
+            if ((Test-Path -LiteralPath $s) -and (Get-Item -LiteralPath $s).LastWriteTimeUtc -gt $boardTime) { $newer = $true; break }
+        }
+        if ($Force -or $newer -or $filesUpdated -or $agentsUpdated) {
+            & $llmCmd board -Root $parent *> $null
+            if ($LASTEXITCODE -eq 0) { $boardUpdated = $true; $changed += 'board' }
+        }
     }
 }
 
 Out-Result @{
-    ok            = $true
-    root          = $Root
-    adopted       = $true
-    filesUpdated  = $filesUpdated
-    agentsUpdated = $agentsUpdated
+    ok              = -not $agentsBlocked
+    root            = $Root
+    adopted         = $true
+    filesUpdated    = $filesUpdated
+    agentsUpdated   = $agentsUpdated
     agentsPreserved = $agentsPreserved
-    boardUpdated  = $boardUpdated
-    placeholders  = $ph
-    changed       = @($changed)
-    ms            = [int]$sw.ElapsedMilliseconds
+    agentsBlocked   = $agentsBlocked
+    agentsMessage   = $agentsMessage
+    boardUpdated    = $boardUpdated
+    dryRun          = [bool]$DryRun
+    placeholders    = $ph
+    changed         = @($changed)
+    ms              = [int]$sw.ElapsedMilliseconds
 }
+if ($agentsBlocked) { exit 1 }

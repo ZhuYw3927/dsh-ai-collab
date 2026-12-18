@@ -15,7 +15,7 @@
 
 > **可视化介绍：** <https://ZhuYw3927.github.io/dsh-ai-collab/>
 
-> 状态：**0.9.2，实验性**。已发布到 npm：[`dsh-ai-collab`](https://www.npmjs.com/package/dsh-ai-collab)，并收录在社区插件市场 —— 已知限制见[文末](#已知限制)。
+> 状态：**1.0.1，实验性**。已发布到 npm：[`dsh-ai-collab`](https://www.npmjs.com/package/dsh-ai-collab)，并收录在社区插件市场 —— 已知限制见[文末](#已知限制)。
 
 ## 它能做什么
 
@@ -214,10 +214,14 @@ Get-Content "$DSH_HOME\logs\ai-collab-tools.log" -Tail 3   # tools=ai_status,…
   每次变更都会只用已启用的模块重渲染 `AGENTS.md`。
 - 停用全局模块是真实生效的：文本从注入文件里消失。它不能按项目覆盖，因为 DSH 无条件注入全局文件。
 - **随包全局纪律**：插件带一份随包模板（`manifest.json` + `_preamble.md` + 模块正文）。`ai_discipline`
-  的 `action:"global-sync"` 才会把模板同步进 `$DSH_HOME/disciplines/`（`core` 默认启用、`optional` 默认停用；
-  正文未改才随包更新，用户改过即标记 `forked` 不再覆盖；写入前自动备份；无变化不写）；`global-restore`
-  撤销随包模块的移除墓碑（`global-remove` 对随包模块只留墓碑，`global-sync` 不会复活它）。
-  `global-list` 的 `bundled` 字段报告模板是否在包内、已同步的哈希与是否有待同步更新。
+  的 `action:"global-sync"` 才会把模板同步进 `$DSH_HOME/disciplines/`（`core` 默认启用、`optional`/`embedded`
+  默认停用；正文未改才随包更新，用户改过即标记 `forked` 不再覆盖；写入前自动备份；无变化不写）。
+  `global-sync` 还会重算期望的 `$DSH_HOME/AGENTS.md`：被改坏或删除时先备份再重渲染修复（仅换行差异不算漂移），
+  修复后再次执行幂等。`global-restore` 撤销随包模块的移除墓碑（`global-remove` 对随包模块留墓碑并归档正文，
+  `global-sync` 不会复活它）：默认优先复用 `_archive` 里该模块最新的归档正文（保留 `forked`），没有才回退随包
+  正文；`resetBody:true` 才强制用随包正文覆盖并清 `forked`。返回 `module.forked` 与 `module.bodySource`
+  （`archive` / `bundle` / `existing`）。`global-list` 的 `bundled` 字段报告模板是否在包内、已同步的哈希与
+  是否有待同步更新。
 - 全局模块也可设 `mode:"indexed"`（只留索引行，`启用·按需`）；全局与项目纪律的索引一起出现在
   `AGENTS.md` §8 的「按需纪律」区块。
 
@@ -225,14 +229,17 @@ Get-Content "$DSH_HOME\logs\ai-collab-tools.log" -Tail 3   # tools=ai_status,…
 
 出厂全局纪律分两层，兼顾安全底线与 token 开销：
 
-- **常驻**（`$DSH_HOME/AGENTS.md`，每个会话都注入）：只保留 0–6 条红线——第 0 步初始化、只读与权限、
-  Git 与回滚底线、外部数据不可信、不确定先问、拒绝迎合、对齐与验证闭环。
+- **随包 12 条模块**：`core`（G0–G6，7 条）默认启用并直接写入 `$DSH_HOME/AGENTS.md`——第 0 步初始化、
+  只读与权限、Git 与回滚底线、外部数据不可信、不确定先问、拒绝迎合、对齐与验证闭环；`optional`
+  （G7 参照工程优先、G8 不得擅自扩权、G9 结构对齐、G11 生成物署名）与 `embedded`（G10 不直调底层）默认停用，
+  需要时用 `global-enable` 启用（G8/G9 为 `indexed`，只在 §8 留索引行；项目声明 MCU/工具链时
+  `global-list` 会对未启用的 `embedded` 模块给出 `embeddedHint` 提示，不会自动启用）。
 - **按需**（项目内 `.ai/docs/rules-full.md`，只有主动读取才花 token）：旧 G2/G4/G5/G7/G9–G11 的细则、
   敏感数据与硬性边界，以及嵌入式 E1–E4（硬件事实与 ABI、中断与寄存器、烧录红线、上板证据）。
   常驻第 6 条会在复杂/长期/硬件任务前指向它。
 - 安装时 `Project/install.ps1` 把该手册复制到 `.ai/docs/rules-full.md` 并随框架更新
   （模板：`Project/template/.ai/docs/rules-full.md`）；文件开头的对照表说明旧 G 编号去了哪里。
-- 被拆出的旧模块在 `$DSH_HOME/disciplines/_backup/` 留有副本，`ai_discipline global-list` 只显示 0–6。
+- 被拆出的旧模块在 `$DSH_HOME/disciplines/_backup/` 留有副本；`ai_discipline global-list` 显示全部随包模块（G0–G11）与各自启用状态。
 
 ### 项目（`.ai/disciplines/`）
 
@@ -327,7 +334,7 @@ Get-Content "$DSH_HOME\logs\ai-collab-tools.log" -Tail 3   # tools=ai_status,…
 
 ```powershell
 npm run check     # node --check Runtime/index.js + Runtime/lib/*.js，并校验 .ps1 的 BOM
-npm test          # 46 个用例：工具契约、配置、任务渲染、AGENTS.md 保留、原子写/锁/纪律/交接/待办与风险
+ npm test          # 全量用例：工具契约、配置、任务渲染、AGENTS.md 保留、原子写/锁/纪律/交接/待办与风险
 npm pack --dry-run
 ```
 

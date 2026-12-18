@@ -15,6 +15,7 @@
     "| `D:\\Projects\\Demo` | 根 | AGENTS.md 与 .ai 所在层 |"
   ],
   "BUILD_CMD": "& \"<toolchain>\\UV4.exe\" -b \"mdk-arm\\app.uvprojx\" -j0 -o build_app.log",
+  "BUILD_VERIFY": "& \"<toolchain>\\UV4.exe\" -b \"mdk-arm\\app.uvprojx\" -j0 -o build_app.log; & .ai\\llm.cmd check",
   "OUTPUT_DIR": "`mdk-arm\\Objects\\*.hex`、`mdk-arm\\Out_Files\\*.bin`",
   "FLASH_NOTE": "IAP → `0x00000000`；APP → `0x00009800`",
   "CONSTRAINT_1": "低功耗模式与 2000 Hz 输出互斥（带宽/功耗门限）",

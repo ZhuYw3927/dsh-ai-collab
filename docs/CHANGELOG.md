@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.1 (2026-12-18)
+
+- Fix (H1′): `ai_todo` 重新声明 `risk-list` / `risk-done` / `risk-remove`（1.0.0 的 action enum 里没有它们、分派分支误留在 `ai_discipline`，实机 `ai_todo risk-list` 报 “需要 id”）；`ai_discipline` 里的 risk-* 死分支已删除。
+- Fix (H3′): `appendRecord` 重算 `status.blockers` = 人工条目 ∪ active 风险标题；曾登记为风险（`todos.json` 的 risks 或 `tags:['risk']` 日志中的 新增/解决/移除 标题）但当前不再 active 的标题会从旧 blockers 中剔除；active 为空时也会收敛。
+- Fix (H4′): `global-sync` 把期望的全局 `AGENTS.md`（归一化换行后比较）纳入写入判定：被改坏或删除时先备份再重渲染修复，返回 `agentsChanged`；修复后二次执行幂等。
+- Fix (H5′): `global-restore` 默认优先复用 `_archive` 中该模块最新归档正文（保留 `forked`），无归档才回退随包正文；新增参数 `resetBody:true` 强制用随包正文覆盖并清 `forked`；返回 `module.forked` 与 `module.bodySource`（`archive` / `bundle` / `existing`）。
+- Fix (H8′/H9′/H10′): 安装器的前置门禁：`BUILD_VERIFY` 缺省时在内存从 `BUILD_CMD` 派生（缺/空才派生、不覆盖已有值、不回写 `placeholders.json`、TODO 不伪造）；渲染前校验必需占位符（缺/空/残留 token → 非 0 退出、旧 AGENTS 与 framework-hash 不变，`-AllowPlaceholderDefaults` 只放行 BUILD_VERIFY 默认句）；§4/§5 实质降级（命令→默认句/空/TODO/字面 token）默认中止并需 `-AllowSectionLoss`；新增 `-DryRun` 只输出计划。
+- Fix (K1/K2): `ai-ensure` 的 `agentsUpdated` / `changed['agents']` 改为按调用前后 `AGENTS.md` 的真实哈希回填（不再用 `needAgents` 推断）；安装输出将随 generated 区更新移出 `AGENTS.md` 的旧 §4 行与去向。
+- Docs (H7′): README / README.en / docs/DESIGN 的全局纪律（G0–G11 的 distribution 与 default）与 `global-sync` / `global-restore` 语义刷新；W5 设计稿标记已实现。
+- Test: 新增 `test/tool-actions.test.mjs`（action enum ↔ execute 分派一致性、ai_todo 风险动作、blockers 重算）与 `global-sync`/`global-restore` 修复用例；71 → 74。
+- Version: 1.0.1 (`package.json`).
+
 ## 1.0.0 (2026-12-16)
 
 - Feat (1.0.0, W5 A+B): global discipline modules can be distributed with the plugin. `disciplines.json`

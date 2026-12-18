@@ -260,6 +260,45 @@ function recordErrors(rec, lineNo) {
   return out
 }
 
+/**
+ * Blocker reconciliation (H3′): `status.blockers = manual entries ∪ active risk titles`.
+ * A title that was ever registered as a risk (still in todos.json, or recorded in a
+ * `tags:['risk']` log line with the 新增/解决/移除 prefix) but is not active any more is
+ * dropped from the old blockers; everything else is treated as a manual entry and kept.
+ */
+function riskTitleFromSummary(summary) {
+  const text = String(summary ?? '')
+  let m = /^新增风险: ([\s\S]+)（影响 [^（）]*）$/.exec(text)
+  if (m) return m[1]
+  m = /^移除风险: ([\s\S]+)（影响 [^（）]*）$/.exec(text)
+  if (m) return m[1]
+  m = /^风险已解决: ([\s\S]+)$/.exec(text)
+  return m ? m[1] : ''
+}
+
+function computeBlockers(st, root, rec) {
+  const active = new Set(activeRiskTitles(readTodos(root)))
+  const ever = new Set(active)
+  for (const r of readTodos(root).risks || []) if (r.risk) ever.add(r.risk)
+  for (const line of readLines(logPath(root))) {
+    let parsed
+    try { parsed = JSON.parse(line) } catch { continue }
+    if (!parsed || !Array.isArray(parsed.tags) || !parsed.tags.includes('risk')) continue
+    const title = riskTitleFromSummary(parsed.summary)
+    if (title) ever.add(title)
+  }
+  const out = []
+  for (const raw of Array.isArray(st.blockers) ? st.blockers : []) {
+    const b = String(raw ?? '').trim()
+    if (!b || out.includes(b)) continue
+    if (ever.has(b) && !active.has(b)) continue // resolved / removed risk title → drop
+    out.push(b)
+  }
+  for (const t of active) if (!out.includes(t)) out.push(t)
+  if ((rec.status === 'blocked' || rec.status === 'failed') && rec.issue && !out.includes(rec.issue)) out.push(rec.issue)
+  return out
+}
+
 function appendRecord(root, input) {
   const rec = {
     id: input.id || newId(),
@@ -304,16 +343,10 @@ function appendRecord(root, input) {
         const list = Array.isArray(st.blockers) ? st.blockers : []
         st.blockers = [...new Set([rec.issue, ...list].filter(Boolean))]
       }
-      // 将 todos.json 的 active 风险标题合并进 blockers（轻联动，去重）
+      // 重算 blockers：人工条目 ∪ active 风险标题；已 resolved/移除 的风险标题从旧 blockers 中剔除
       try {
-        const titles = activeRiskTitles(readTodos(root))
-        if (titles.length > 0) {
-          const current = new Set((Array.isArray(st.blockers) ? st.blockers : []).filter((b) => !titles.includes(b)))
-          for (const t of titles) current.add(t)
-          const merged = [...current]
-          if (JSON.stringify(merged) !== JSON.stringify(st.blockers)) st.blockers = merged
-        }
-      } catch { /* todos.json 不可读时不阻塞状态更新 */ }
+        st.blockers = computeBlockers(st, root, rec)
+      } catch { /* todos.json / 日志不可读时不阻塞状态更新，保留原 blockers */ }
       writeFileAtomic(statusPath(root), JSON.stringify(st, null, 2) + '\n')
     }
     return rec
@@ -810,7 +843,7 @@ function registerTools(ctx, opts, defineTool, spec) {
           'global-list', 'global-migrate', 'global-add', 'global-enable', 'global-disable', 'global-remove',
           'global-sync', 'global-restore',
         ],
-        description: '项目动作直接改 .ai\\disciplines\\ 并重渲染 §8；global-* 动作改 $DSH_HOME\\disciplines\\ 并重写全局 AGENTS.md。global-sync 只显式地把随包 bundled 纪律同步进 $DSH_HOME（种子首次写入、未改动正文随包更新、用户改动保留为 forked）；global-restore 撤销随包模块的移除墓碑。',
+            description: '项目动作直接改 .ai\\disciplines\\ 并重渲染 §8；global-* 动作改 $DSH_HOME\\disciplines\\ 并重写全局 AGENTS.md。global-sync 只显式地把随包 bundled 纪律同步进 $DSH_HOME（种子首次写入、未改动正文随包更新、用户改动保留为 forked；若全局 AGENTS.md 被改坏或删除，重渲染修复）；global-restore 撤销随包模块的移除墓碑（默认优先复用 _archive 最新归档正文并保留 forked，没有才用随包正文；resetBody:true 才强制用随包正文覆盖并清 forked）。',
       },
       id: { type: 'string', description: '纪律 id（2–41 位小写字母/数字/连字符）' },
       title: { type: 'string', description: 'add / global-add 的标题' },
@@ -819,6 +852,7 @@ function registerTools(ctx, opts, defineTool, spec) {
       mode: { type: 'string', enum: ['inline', 'indexed'], description: 'add / update：inline（默认）正文进 §8；indexed 只留索引行，正文按触发条件查阅' },
       trigger: { type: 'string', description: 'indexed 模式必填：什么场景/task 前必须读该纪律正文' },
       force: { type: 'boolean', description: 'global-migrate 时重建已存在的模块（先备份）' },
+      resetBody: { type: 'boolean', description: 'global-restore 时强制用随包正文覆盖并清除 forked（默认复用归档正文）' },
       root: { type: 'string', description: '目标工作区，缺省为会话 cwd' },
       allowOutsideWorkspace: { type: 'boolean', description: '允许 root 落在会话工作区之外（跨工作区汇总用；写入类操作默认拒绝）' },
     },
@@ -930,10 +964,10 @@ function registerTools(ctx, opts, defineTool, spec) {
       if (action === 'global-sync') {
         return { ok: true, action, ...syncGlobalBundled() }
       }
-      if (action === 'global-restore') {
-        const module = restoreGlobalModule(id)
-        return { ok: true, action, id, module: { id: module.id, title: module.title, enabled: module.enabled }, render: renderGlobalFile() }
-      }
+          if (action === 'global-restore') {
+            const module = restoreGlobalModule(id, { resetBody: Boolean(args?.resetBody) })
+            return { ok: true, action, id, module: { id: module.id, title: module.title, enabled: module.enabled, forked: Boolean(module.forked), bodySource: module.bodySource }, render: renderGlobalFile() }
+          }
       if (action === 'global-add') {
         const module = addGlobalModule({ id, title: args?.title, body: args?.body, priority: args?.priority })
         return { ok: true, module, render: renderGlobalFile() }
@@ -945,18 +979,6 @@ function registerTools(ctx, opts, defineTool, spec) {
       if (action === 'global-remove') {
         const removed = removeGlobalModule({ id })
         return { ok: true, removed: { id: removed.id, title: removed.title }, render: renderGlobalFile() }
-      }
-      if (action === 'risk-done') {
-        const item = setRiskStatus(r, id, 'resolved', now)
-        const rec = appendRecord(r, { tool: 'ai_todo', action: 'maintenance', status: 'ok', summary: `风险已解决: ${item.risk}`, tags: ['risk'] })
-        syncArtifacts(r, { force: true })
-        return { root: r, ok: true, item, record: rec.id, active: activeRiskTitles(readTodos(r)) }
-      }
-
-      if (action === 'risk-remove') {
-        const item = removeRisk(r, id, now)
-        syncArtifacts(r, { force: true })
-        return { root: r, ok: true, item, active: activeRiskTitles(readTodos(r)) }
       }
 
       throw new Error(`未知 action: ${action}`)
@@ -1030,6 +1052,11 @@ function registerTools(ctx, opts, defineTool, spec) {
         return { root: r, ok: true, item, counts: todoCounts(readTodos(r)) }
       }
 
+      if (action === 'risk-list') {
+        const todos = readTodos(r)
+        return { root: r, path: join(aiDir(r), 'todos.json'), risks: todos.risks, counts: todoCounts(todos) }
+      }
+
       if (action === 'risk-add') {
         const item = addRisk(r, { risk: args?.risk, impact: args?.impact, mitigation: args?.mitigation }, now)
         const rec = appendRecord(r, {
@@ -1064,6 +1091,28 @@ function registerTools(ctx, opts, defineTool, spec) {
         return { root: r, ok: true, item, counts: todoCounts(readTodos(r)) }
       }
 
+      if (action === 'risk-done') {
+        const item = setRiskStatus(r, id, 'resolved', now)
+        const rec = appendRecord(r, {
+          tool: 'ai_todo', action: 'maintenance', status: 'ok',
+          summary: `风险已解决: ${item.risk}`,
+          tags: ['risk'],
+        })
+        syncArtifacts(r, { force: true })
+        return { root: r, ok: true, item, record: rec.id, active: activeRiskTitles(readTodos(r)) }
+      }
+
+      if (action === 'risk-remove') {
+        const item = removeRisk(r, id, now)
+        const rec = appendRecord(r, {
+          tool: 'ai_todo', action: 'maintenance', status: 'ok',
+          summary: `移除风险: ${item.risk}（影响 ${item.impact || '未标注'}）`,
+          tags: ['risk'],
+        })
+        syncArtifacts(r, { force: true })
+        return { root: r, ok: true, item, record: rec.id, active: activeRiskTitles(readTodos(r)) }
+      }
+
       throw new Error(`未知 action: ${action}`)
     }
   }))
@@ -1072,4 +1121,4 @@ function registerTools(ctx, opts, defineTool, spec) {
 }
 
 // 仅供测试与调试：不要在插件内部依赖这些内部函数。
-export const __internals = { recordErrors, appendRecord, readLines, nowIso, newId, refreshTasks, syncArtifacts, SCAFFOLD_SUPPORTED, auditPlaceholders, BUILD_VERIFY_DEFAULT }
+export const __internals = { recordErrors, appendRecord, readLines, nowIso, newId, refreshTasks, syncArtifacts, SCAFFOLD_SUPPORTED, auditPlaceholders, BUILD_VERIFY_DEFAULT, registerTools }
